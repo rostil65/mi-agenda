@@ -1,6 +1,6 @@
 /* Guarda la app en el dispositivo para abrir sin Internet. Sube el número de versión al publicar cambios. */
-var CACHE = 'miagenda-familia-v4j';
-var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'sync.js', 'crypto.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+var CACHE = 'miagenda-familia-v4k';
+var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'sync.js', 'crypto.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'favicon.ico', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (x) { return x !== CACHE; }).map(function (x) { return caches.delete(x); })); }));

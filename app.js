@@ -262,6 +262,11 @@
     return out.sort(function (x, y) { return (x.it.d.hora || '').localeCompare(y.it.d.hora || ''); });
   }
   /* cambio 16: fin de semana y FIESTAS LABORALES en rojo */
+  /* cambio 21: avatar con imagen (solo el administrador puede poner la suya) */
+  function av(u, cls) {
+    if (u.img) return '<span class="avatar img' + (cls || '') + '"><img src="' + esc(u.img) + '" alt=""></span>';
+    return '<span class="avatar' + (cls || '') + '" style="background:' + u.color + '">' + esc(u.nombre[0]) + '</span>';
+  }
   function rojoFn() {
     var evs = todos('evento').filter(function (it) { var c = calDe(it); return c && c.d.tipo === 'auto-lab'; });
     return function (ds) { var w = parseYmd(ds).getDay(); return w === 0 || w === 6 || evs.some(function (e) { return ocurre(e.d, ds); }); };
@@ -522,7 +527,7 @@
     h += '<div class="item click" data-a="abrirChat" data-v="fam"><span class="avatar" style="background:#15171C">F</span><span class="tx"><b>Familia (todos)</b><small>Grupo con todos los usuarios</small></span>' + (nf ? '<span class="badge">' + nf + '</span>' : '') + '</div>';
     activos().filter(function (u) { return u.id !== ME.id; }).forEach(function (u) {
       var ch = chatCon(u.id), n = ch && SK[ch.id] ? sinLeer(ch.id) : 0, ult = ch && SK[ch.id] ? msgs(ch.id).slice(-1)[0] : null;
-      h += '<div class="item click" data-a="abrirChat" data-v="' + u.id + '"><span class="avatar" style="background:' + u.color + '">' + esc(u.nombre[0]) + '</span><span class="tx"><b>' + esc(u.nombre) + '</b><small>' + (ult ? esc(ult.d.t.slice(0, 60)) : 'Sin mensajes') + '</small></span>' + (n ? '<span class="badge">' + n + '</span>' : '') + '</div>';
+      h += '<div class="item click" data-a="abrirChat" data-v="' + u.id + '">' + av(u, '') + '<span class="tx"><b>' + esc(u.nombre) + '</b><small>' + (ult ? esc(ult.d.t.slice(0, 60)) : 'Sin mensajes') + '</small></span>' + (n ? '<span class="badge">' + n + '</span>' : '') + '</div>';
     });
     if (activos().length < 2) h += '<div class="empty">Cuando el admin cree más usuarios y entren, podrás escribirles aquí.</div>';
     return h + '</div>';
@@ -542,8 +547,8 @@
   }
   V.ajustes = function () {
     var u = me();
-    var h = '<h2>Mi cuenta</h2><div class="card pad"><div class="row"><span class="avatar lg" style="background:' + u.color + '">' + esc(u.nombre[0]) + '</span><span class="tx"><b>' + esc(u.nombre) + '</b><small>' + (u.rol === 'admin' ? 'Administrador' : 'Miembro') + (u.ficticio ? ' · usuario de prueba' : '') + '</small></span></div>' +
-      '<div class="btns"><button class="btn" data-a="miColor">Cambiar mi color</button><button class="btn" data-a="cambiarPw">Cambiar contraseña</button><button class="btn" data-a="cambiarUsuario">Cambiar de usuario</button></div></div>';
+    var h = '<h2>Mi cuenta</h2><div class="card pad"><div class="row">' + av(u, ' lg') + '<span class="tx"><b>' + esc(u.nombre) + '</b><small>' + (u.rol === 'admin' ? 'Administrador' : 'Miembro') + (u.ficticio ? ' · usuario de prueba' : '') + '</small></span></div>' +
+      '<div class="btns">' + (u.rol === 'admin' ? '<button class="btn" data-a="miImagen">Poner mi imagen</button>' + (u.img ? '<button class="btn" data-a="quitarImagen">Quitar imagen</button>' : '') : '') + '<button class="btn" data-a="miColor">Cambiar mi color</button><button class="btn" data-a="cambiarPw">Cambiar contraseña</button><button class="btn" data-a="cambiarUsuario">Cambiar de usuario</button></div></div>';
     h += '<h2>Sincronización</h2>' + conexionHTML();
     h += '<h2>Mis calendarios</h2><div class="card pad"><div class="btns"><button class="btn" data-a="ir" data-v="calendarios">Crear, editar, importar o borrar calendarios</button></div></div>';
     h += apariencia();
@@ -574,7 +579,7 @@
       if (u.estado === 'invitado') acts += '<button class="btn sm" data-a="codigo" data-id="' + u.id + '">Nuevo código y enlace</button>';
       if (u.id !== ME.id && !u.ficticio) acts += '<button class="btn sm" data-a="darAcceso" data-id="' + u.id + '">' + (u.perm ? 'Acceso OneDrive ✓' : 'Dar acceso OneDrive') + '</button>';
       if (u.id !== ME.id) acts += '<button class="btn sm" data-a="rol" data-id="' + u.id + '">' + (u.rol === 'admin' ? 'Quitar admin' : 'Hacer admin') + '</button><button class="btn sm del" data-a="borrarUsuario" data-id="' + u.id + '">Borrar</button>';
-      return '<div class="item wrap"><span class="avatar" style="background:' + u.color + '">' + esc(u.nombre[0]) + '</span><span class="tx"><b>' + esc(u.nombre) + (u.ficticio ? ' <span class="tag">prueba</span>' : '') + '</b><small>' + (u.rol === 'admin' ? 'Admin' : 'Miembro') + ' · ' + (u.estado === 'invitado' ? 'pendiente de entrar' : 'activo') + '</small></span>' + acts + '</div>';
+      return '<div class="item wrap">' + av(u, '') + '<span class="tx"><b>' + esc(u.nombre) + (u.ficticio ? ' <span class="tag">prueba</span>' : '') + '</b><small>' + (u.rol === 'admin' ? 'Admin' : 'Miembro') + ' · ' + (u.estado === 'invitado' ? 'pendiente de entrar' : 'activo') + '</small></span>' + acts + '</div>';
     }).join('') + '</div>';
     h += '<h2>Nuevo usuario</h2><form class="card pad col" data-nuevousuario="1"><label class="f">Nombre<input id="nuNombre" required maxlength="40"></label><label class="f">Color<input id="nuColor" type="color" value="' + COLORES[usuarios().length % COLORES.length] + '"></label><label class="f">Rol<select id="nuRol"><option value="miembro">Miembro</option><option value="admin">Administrador</option></select></label><label class="f">Correo de su cuenta Microsoft (opcional)<input id="nuEmail" type="email" autocomplete="off"><span class="hint">Solo para dar acceso a la carpeta común en tu OneDrive, y así pueda usar la app en sus dispositivos. No se guarda en la app ni lo ven los demás. Déjalo vacío para usuarios de prueba.</span></label><label class="f inline"><input id="nuFict" type="checkbox">Usuario de prueba (ficticio)</label><button class="btn pri" type="submit">Crear y obtener código de invitación</button></form>';
     h += '<h2>Modo prueba</h2><div class="card pad"><p class="muted">Crea usuarios ficticios con datos de ejemplo para probar: Ana, Luis y Abuela (contraseña de todos: <code>prueba1</code>). Cuando quieras, bórralos o resetea todo.</p><div class="btns"><button class="btn" data-a="crearFicticios">Crear usuarios ficticios</button><button class="btn del" data-a="borrarFicticios">Borrar todos los ficticios</button></div></div>';
@@ -620,12 +625,12 @@
     var u = S.loginUser && U(S.loginUser);
     if (u) {
       var inv = u.estado === 'invitado';
-      return '<div class="welcome"><button class="btn" data-a="loginAtras">‹ Usuarios</button><div class="loginbox"><span class="avatar xl" style="background:' + u.color + '">' + esc(u.nombre[0]) + '</span><h2>' + esc(u.nombre) + '</h2>' +
+      return '<div class="welcome"><button class="btn" data-a="loginAtras">‹ Usuarios</button><div class="loginbox">' + av(u, ' xl') + '<h2>' + esc(u.nombre) + '</h2>' +
         (inv ? '<form class="col" data-activar="1"><p class="muted">Primera vez: escribe el código que te dio el admin y elige tu contraseña. Nadie más la sabrá; si la olvidas, tus datos no se pueden recuperar.</p><label class="f">Código de invitación<input id="acCode" required autocomplete="off" placeholder="ABCD-1234"></label><label class="f">Nueva contraseña (mínimo 6)<input id="acPw" type="password" required minlength="6" autocomplete="new-password"></label><label class="f">Repite la contraseña<input id="acPw2" type="password" required minlength="6" autocomplete="new-password"></label><label class="f inline"><input id="acRec" type="checkbox" checked>Recordar en este dispositivo</label><button class="btn pri" type="submit">Entrar</button></form>'
           : '<form class="col" data-login="1"><label class="f">Contraseña<input id="lgPw" type="password" required autocomplete="current-password"></label><label class="f inline"><input id="lgRec" type="checkbox">Recordar en este dispositivo</label><button class="btn pri" type="submit">Entrar</button></form>') + '</div></div>';
     }
     return '<div class="welcome"><h2>¿Quién eres?</h2><div class="users">' + us.map(function (x) {
-      return '<button class="ubtn" data-a="loginUser" data-id="' + x.id + '"><span class="avatar xl" style="background:' + x.color + '">' + esc(x.nombre[0]) + '</span><span>' + esc(x.nombre) + '</span>' + (x.estado === 'invitado' ? '<small>nuevo</small>' : '') + '</button>';
+      return '<button class="ubtn" data-a="loginUser" data-id="' + x.id + '">' + av(x, ' xl') + '<span>' + esc(x.nombre) + '</span>' + (x.estado === 'invitado' ? '<small>nuevo</small>' : '') + '</button>';
     }).join('') + '</div><h2>Conexión</h2>' + conexionHTML() + '</div>';
   }
 
@@ -1145,7 +1150,7 @@
     if (!V[S.view] || (S.view === 'admin' && !isAdmin())) S.view = 'inicio';
     var u = me();
     document.body.classList.toggle('trabajo', rama() === 'trabajo');
-    $('#who').innerHTML = '<span class="avatar" style="background:' + u.color + '">' + esc(u.nombre[0]) + '</span><span>' + esc(u.nombre) + '</span>';
+    $('#who').innerHTML = '' + av(u, '') + '<span>' + esc(u.nombre) + '</span>';
     var rs = ramasSel(); document.body.classList.toggle('rP', !!rs.p); document.body.classList.toggle('rT', !!rs.t);
     document.querySelectorAll('.seg.ramas button').forEach(function (b) { var on = !!rs[b.dataset.v === 'trabajo' ? 't' : 'p']; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     var mods = modsOrden(); if (isAdmin()) mods.push(['admin', 'Admin']);
@@ -2699,6 +2704,22 @@
     loginUser: function (d) { S.loginUser = d.id; render(); var i = $('#lgPw') || $('#acCode'); if (i) i.focus(); },
     loginAtras: function () { S.loginUser = null; render(); },
     cambiarUsuario: function () { lock(true); },
+    miImagen: function () {
+      var u = me(); if (u.rol !== 'admin') return;
+      var inp = $('#fileIn'); inp.value = ''; inp.accept = 'image/*'; inp.multiple = false;
+      inp.onchange = async function () {
+        var f = inp.files[0]; if (!f) return;
+        try {
+          var im = await cargarImg(f), n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n;
+          var w = im.naturalWidth, h = im.naturalHeight, q = Math.min(w, h), ctx = cv.getContext('2d');
+          ctx.drawImage(im, (w - q) / 2, (h - q) / 2, q, q, 0, 0, n, n);
+          u.img = cv.toDataURL('image/png'); if (u.img.length > 60000) u.img = cv.toDataURL('image/jpeg', 0.85);
+          save(u); commit(); render(); toast('Imagen puesta');
+        } catch (e) { alert(e.message); }
+      };
+      inp.click();
+    },
+    quitarImagen: function () { var u = me(); delete u.img; save(u); commit(); render(); toast('Imagen quitada'); },
     miColor: async function () {
       var u = me(), c = prompt('Escribe un color (ej. #C2410C) o uno de: ' + COLORES.join(' '), u.color);
       if (c && /^#[0-9a-f]{6}$/i.test(c)) { u.color = c; save(u); commit(); render(); }
