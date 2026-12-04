@@ -262,7 +262,7 @@
     return out.sort(function (x, y) { return (x.it.d.hora || '').localeCompare(y.it.d.hora || ''); });
   }
   /* cambio 16: fin de semana y FIESTAS LABORALES en rojo */
-  /* cambio 21: avatar con imagen (solo el administrador puede poner la suya) */
+  /* cambio 21: avatar con imagen (cada usuario puede poner la suya) */
   function av(u, cls) {
     if (u.img) return '<span class="avatar img' + (cls || '') + '"><img src="' + esc(u.img) + '" alt=""></span>';
     return '<span class="avatar' + (cls || '') + '" style="background:' + u.color + '">' + esc(u.nombre[0]) + '</span>';
@@ -548,7 +548,7 @@
   V.ajustes = function () {
     var u = me();
     var h = '<h2>Mi cuenta</h2><div class="card pad"><div class="row">' + av(u, ' lg') + '<span class="tx"><b>' + esc(u.nombre) + '</b><small>' + (u.rol === 'admin' ? 'Administrador' : 'Miembro') + (u.ficticio ? ' · usuario de prueba' : '') + '</small></span></div>' +
-      '<div class="btns">' + (u.rol === 'admin' ? '<button class="btn" data-a="miImagen">Poner mi imagen</button>' + (u.img ? '<button class="btn" data-a="quitarImagen">Quitar imagen</button>' : '') : '') + '<button class="btn" data-a="miColor">Cambiar mi color</button><button class="btn" data-a="cambiarPw">Cambiar contraseña</button><button class="btn" data-a="cambiarUsuario">Cambiar de usuario</button></div></div>';
+      '<div class="btns"><button class="btn" data-a="miImagen">Poner mi imagen</button>' + (u.img ? '<button class="btn" data-a="quitarImagen">Quitar imagen</button>' : '') + '<button class="btn" data-a="miColor">Cambiar mi color</button><button class="btn" data-a="cambiarPw">Cambiar contraseña</button><button class="btn" data-a="cambiarUsuario">Cambiar de usuario</button></div></div>';
     h += '<h2>Sincronización</h2>' + conexionHTML();
     h += '<h2>Mis calendarios</h2><div class="card pad"><div class="btns"><button class="btn" data-a="ir" data-v="calendarios">Crear, editar, importar o borrar calendarios</button></div></div>';
     h += apariencia();
@@ -2705,7 +2705,7 @@
     loginAtras: function () { S.loginUser = null; render(); },
     cambiarUsuario: function () { lock(true); },
     miImagen: function () {
-      var u = me(); if (u.rol !== 'admin') return;
+      var u = me();
       var inp = $('#fileIn'); inp.value = ''; inp.accept = 'image/*'; inp.multiple = false;
       inp.onchange = async function () {
         var f = inp.files[0]; if (!f) return;
