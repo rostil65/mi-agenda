@@ -1166,15 +1166,27 @@
       return '<a href="#' + m[0] + '" class="' + (on ? 'on' : '') + '"' + (mov ? (pcNav ? ' data-drag="menu" draggable="true" data-id="' + m[0] + '"' : '') + ' data-menulp="' + m[0] + '"' : '') + '>' + svg(m[0]) + '<span>' + m[1] + '</span>' + (n ? '<i class="nb">' + n + '</i>' : '') + '</a>';
     }).join('') + '<div class="reloj-nav" data-a="irHoy" role="button" tabindex="0" aria-label="Ir a hoy">' + relojHTML() + '</div>';
     tick();
+    var czs = $('#czl') ? $('#czl').scrollTop : 0;
     $('#main').innerHTML = S.q ? buscar(S.q) : V[S.view]();
+    if ($('#czl')) $('#czl').scrollTop = czs; hookCForm();
     var conLat = S.view === 'calendario' && !S.q; document.body.classList.toggle('conlateral', conLat);
     document.body.classList.toggle('conbloc', !S.q && ['notas', 'tareas', 'compras'].indexOf(S.view) >= 0 && !(S.view === 'compras' && S.lista)); quitarZoom();
     $('#lateral').innerHTML = conLat ? lateralHTML() : '';
     ajustarMes();
     $('#fab').hidden = ['ajustes', 'admin', 'mensajes', 'calendarios', 'papelera', 'duplicados', 'marcar', 'revisarNombres', 'gestionar', 'secciones'].indexOf(S.view) >= 0 && !S.q;
+    colocarMas();
     if (S.view === 'mensajes' && S.chat) { var ch = document.querySelector('.chat'); if (ch) ch.scrollTop = ch.scrollHeight; }
   }
 
+  /* 22.1.7: en el PC el + va arriba a la izquierda de la zona central */
+  function colocarMas() {
+    var pc = esPC(), fab = $('#fab'); document.body.classList.toggle('masarriba', pc);
+    if (!pc || fab.hidden) return;
+    var b = document.createElement('button'); b.className = 'fabin'; b.dataset.a = 'nuevo'; b.setAttribute('aria-label', 'Nuevo'); b.textContent = '+';
+    var m = $('#main'), first = m.firstElementChild;
+    if (first && (first.classList.contains('btns') || first.classList.contains('blocbar'))) first.insertBefore(b, first.firstChild);
+    else { var row = document.createElement('div'); row.className = 'fabrow'; row.appendChild(b); m.insertBefore(row, m.firstChild); }
+  }
   /* ================= formularios ================= */
   var RAMAS = [['personal', 'Personal'], ['trabajo', 'Trabajo'], ['ambas', 'Ambas']];
   function calOpts() { return cals().filter(function (c) { return c.d.tipo !== 'cumple'; }).map(function (c) { return [c.id, c.d.nombre]; }); }
@@ -1398,7 +1410,7 @@
     var ramas = Array.from(new Set(ds.map(function (d) { return d.rama || 'personal'; })));
     var notas = Array.from(new Set(ds.map(function (d) { return (d.notas || '').trim(); }).filter(Boolean))).join('\n—\n');
     return { k: 'contacto', nombre: nom.nombre, apellidos: nom.apellidos, tels: unirArr(ds.map(function (d) { return d.tels; }), kTel), emails: unirArr(ds.map(function (d) { return d.emails; }), kMail), dirs: unirArr(ds.map(function (d) { return d.dirs; }), norm),
-      cumple: primero(ds.map(function (d) { return d.cumple; })), grupo: primero(ds.map(function (d) { return d.grupo; })), rama: ramas.length === 1 ? ramas[0] : 'ambas', notas: notas,
+      cumple: primero(ds.map(function (d) { return d.cumple; })), grupo: primero(ds.map(function (d) { return d.grupo; })), grupos: ds.reduce(function (a, d) { gruposDe(d).forEach(function (g) { if (a.indexOf(g) < 0) a.push(g); }); return a; }, []), rama: ramas.length === 1 ? ramas[0] : 'ambas', notas: notas,
       trabajo: { empresa: primero(tr('empresa')), cargo: primero(tr('cargo')), tels: unirArr(tr('tels'), kTel), emails: unirArr(tr('emails'), kMail), dirs: unirArr(tr('dirs'), norm) } };
   }
   /* Busca un contacto que ya tenga alguno de estos teléfonos o correos */
@@ -1409,24 +1421,304 @@
       return telsDe(k.d).some(function (t) { return tk.indexOf(telKey(t.v)) >= 0 && telKey(t.v); }) || mailsDe(k.d).some(function (m) { return mk.indexOf(kMail(m.v)) >= 0; });
     })[0] || null;
   }
-  V.contactos = function () {
-    var l = privados('contacto').filter(function (k) { return porRama(k.d); }).sort(function (a, b) { return nombreC(a.d).localeCompare(nombreC(b.d)); });
-    var rev = privados('contacto').filter(function (k) { return k.d.revisarNombre; }).length;
-    var h = '<div class="btns"><button class="btn" data-a="importar" data-v="contactos">Importar de Google (CSV o vCard)</button><button class="btn" data-a="ir" data-v="duplicados">Buscar duplicados</button><button class="btn" data-a="ir" data-v="gestionar">Gestionar grupos y campos</button></div>';
-    if (rev) h += '<div class="note click" data-a="ir" data-v="revisarNombres">Hay ' + rev + ' nombre' + (rev > 1 ? 's' : '') + ' para revisar (Nombre y Apellidos). Tócame.</div>';
-    var g = {};
-    l.forEach(function (k) { var n = k.d.grupo || 'Sin grupo'; (g[n] = g[n] || []).push(k); });
-    var gk = Object.keys(g).sort();
-    if (!gk.length) return h + '<div class="card empty">Aún no tienes contactos. Pulsa + o importa tu archivo de Google Contactos.</div>';
-    gk.forEach(function (n) {
-      h += '<div class="grp">' + esc(n) + ' · ' + g[n].length + '</div><div class="card list">' + g[n].map(function (k) {
-        var ts = telsDe(k.d), ms = mailsDe(k.d), sub = [ts[0] && ts[0].v, ms[0] && ms[0].v, k.d.trabajo && k.d.trabajo.empresa].filter(Boolean).join(' · ');
-        return '<div class="item wrap"><span class="tx click" data-a="editar" data-id="' + k.id + '"><b>' + esc(nombreC(k.d)) + (k.d.google ? ' <span class="tag">Google</span>' : '') + '</b><small>' + esc(sub) + '</small></span>' +
-          (ts.length ? '<button class="btn sm" data-a="contactar" data-id="' + k.id + '" data-v="tel">Llamar</button><button class="btn sm" data-a="contactar" data-id="' + k.id + '" data-v="wa">WhatsApp</button>' : '') + (ms.length ? '<button class="btn sm" data-a="contactar" data-id="' + k.id + '" data-v="mail">Correo</button>' : '') + '</div>';
-      }).join('') + '</div>';
+  /* ================= cambio 22: Contactos en dos zonas (A lista · B favoritos / ficha / formulario) ================= */
+  var COL_GRUPO = ['#16A34A', '#DB2777', '#7C3AED', '#0EA5E9', '#2563EB', '#EA580C', '#CA8A04', '#0D9488', '#9333EA', '#DC2626'];
+  function colorGrupo(g) {
+    if (!g) return '#6B7280';
+    var p = pref().gruposCol || {}; if (p[g]) return p[g];
+    var h = 0; for (var i = 0; i < g.length; i++) h = (h * 31 + g.charCodeAt(i)) >>> 0;
+    return COL_GRUPO[h % COL_GRUPO.length];
+  }
+  /* cambio 23: un contacto puede estar en varios grupos (d.grupos); d.grupo = el primero, por compatibilidad */
+  function gruposDe(d) { return d.grupos && d.grupos.length ? d.grupos.slice() : (d.grupo ? [d.grupo] : []); }
+  function colorCir(d) { var g = gruposDe(d); return g.length > 1 ? '#374151' : colorGrupo(g[0]); }
+  function cCir(d, cls) {
+    if (d.foto) return '<span class="ccir' + (cls ? ' ' + cls : '') + '" style="background-image:url(' + d.foto + ')"></span>';
+    var n = (d.nombre || d.apellidos || '?').trim();
+    return '<span class="ccir' + (cls ? ' ' + cls : '') + '" style="background-color:' + colorCir(d) + '">' + esc(n[0] ? n[0].toUpperCase() : '?') + '</span>';
+  }
+  function letraDe(s) { var c = norm(String(s || '').trim())[0] || '#'; return /[a-z]/.test(c) ? c.toUpperCase() : '#'; }
+  function cBuscaSel() { S.cBus = S.cBus || { q: '', p: true, t: true, g: [] }; S.cBus.g = S.cBus.g || []; return S.cBus; }
+  function cModo() { var m = pref().cOrden || 'nombre'; return m === 'grupoA' || m === 'apellido' ? 'apellido' : 'nombre'; }
+  function contactosVisibles() {
+    var b = cBuscaSel(), q = norm(b.q || '');
+    return privados('contacto').filter(function (k) {
+      if (b.g.length && !gruposDe(k.d).some(function (g) { return b.g.indexOf(g) >= 0; })) return false;
+      if (!q) return porRama(k.d);
+      var r = k.d.rama || 'personal', okR = r === 'ambas' || (r === 'personal' ? b.p : b.t);
+      if (!okR) return false;
+      return norm(nombreC(k.d) + ' ' + telsDe(k.d).map(function (t) { return t.v; }).join(' ') + ' ' + mailsDe(k.d).map(function (m) { return m.v; }).join(' ') + ' ' + ((k.d.trabajo || {}).empresa || '') + ' ' + gruposDe(k.d).join(' ') + ' ' + (k.d.notas || '')).indexOf(q) >= 0;
     });
+  }
+  function claveOrden(d, modo) { return modo === 'apellido' ? (d.apellidos || d.nombre || '') + ' ' + (d.nombre || '') : (d.nombre || d.apellidos || '') + ' ' + (d.apellidos || ''); }
+  function listaContactosHTML() {
+    var modo = cModo(), l = contactosVisibles(), sel = S.cSel;
+    l.sort(function (a, b) { return norm(claveOrden(a.d, modo)).localeCompare(norm(claveOrden(b.d, modo))); });
+    var grupos = {}, orden = [];
+    l.forEach(function (k) {
+      var g = letraDe(claveOrden(k.d, modo));
+      if (!grupos[g]) { grupos[g] = []; orden.push(g); } grupos[g].push(k);
+    });
+    if (!l.length) return '<div class="empty">' + (cBuscaSel().q || cBuscaSel().g.length ? 'Ningún contacto coincide.' : 'Aún no tienes contactos. Pulsa + o importa tu archivo de Google Contactos.') + '</div>';
+    return orden.map(function (g) {
+      return '<div class="clt">' + esc(g) + '</div>' + grupos[g].map(function (k) {
+        var t = telsDe(k.d)[0], m = mailsDe(k.d)[0];
+        return '<div class="cit' + (k.id === sel ? ' on' : '') + '" data-a="cSel" data-id="' + k.id + '" tabindex="0">' + cCir(k.d) + '<span class="tx"><b>' + esc(nombreC(k.d)) + (k.d.fav ? '<i class="cstar">★</i>' : '') + '</b><small>' + esc((t && t.v) || (m && m.v) || (k.d.trabajo || {}).empresa || '') + '</small></span></div>';
+      }).join('');
+    }).join('');
+  }
+  function favoritosHTML() {
+    var f = privados('contacto').filter(function (k) { return k.d.fav && porRama(k.d); }).sort(function (a, b) { return nombreC(a.d).localeCompare(nombreC(b.d)); });
+    if (!f.length) return '<div class="empty">Aún no tienes favoritos. Abre un contacto y pulsa la estrella ☆.</div>';
+    return '<div class="cfavs">' + f.map(function (k) {
+      var t = telsDe(k.d).length;
+      return '<div class="cfav"><button class="cfavb" data-a="cSel" data-id="' + k.id + '">' + cCir(k.d, 'xl') + '<span>' + esc(k.d.nombre || nombreC(k.d)) + '</span></button>' + (t ? '<span class="cfmini"><button class="btn sm" data-a="contactar" data-id="' + k.id + '" data-v="tel">Llamar</button><button class="btn sm" data-a="contactar" data-id="' + k.id + '" data-v="wa">WhatsApp</button></span>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  function fichaHTML(k) {
+    var d = k.d, t = d.trabajo || {}, ts = telsDe(d), ms = mailsDe(d), sa = santoDeDatos ? santoDeDatos(d) : null;
+    var sub = [gruposDe(d).join(', '), t.cargo, t.empresa].filter(Boolean).join(' · ');
+    var h = '<div class="cficha"><div class="ctools">' + (esPC() ? '' : '') + '<button class="cico' + (d.fav ? ' on' : '') + '" data-a="cFav" data-id="' + k.id + '" aria-label="' + (d.fav ? 'Quitar de favoritos' : 'Añadir a favoritos') + '" aria-pressed="' + !!d.fav + '">' + (d.fav ? '★' : '☆') + '</button><button class="cico" data-a="cEditar" data-id="' + k.id + '" aria-label="Editar">✎</button><button class="cico" data-a="borrar" data-id="' + k.id + '" aria-label="Borrar">🗑</button>' + (esPC() ? '<button class="cico" data-a="cCerrar" aria-label="Cerrar">✕</button>' : '') + '</div>' +
+      cCir(d, 'xxl') + '<h2>' + esc(nombreC(d)) + (d.google ? ' <span class="tag">Google</span>' : '') + '</h2>' + (sub ? '<div class="csub">' + esc(sub) + '</div>' : '');
+    var acts = [];
+    if (ts.length) acts.push(['tel', '✆', 'Llamar', 'g'], ['wa', '◔', 'WhatsApp', ''], ['sms', '✉', 'SMS', '']);
+    if (ms.length) acts.push(['mail', '@', 'Correo', 'g']);
+    if (acts.length) h += '<div class="cacts">' + acts.map(function (a) { return '<button class="cact" data-a="contactar" data-id="' + k.id + '" data-v="' + a[0] + '"><i class="' + a[3] + '">' + a[1] + '</i>' + a[2] + '</button>'; }).join('') + '</div>';
+    function dat(v, l, extra) { return '<div class="cdat"><span><b>' + v + '</b><small>' + esc(l) + '</small></span>' + (extra || '') + '</div>'; }
+    (d.tels || []).forEach(function (x) { if (x.v) h += dat(esc(x.v), x.l); });
+    (t.tels || []).forEach(function (x) { if (x.v) h += dat(esc(x.v), x.l + ' · trabajo'); });
+    (d.emails || []).forEach(function (x) { if (x.v) h += dat('<a href="mailto:' + esc(x.v) + '">' + esc(x.v) + '</a>', x.l); });
+    (t.emails || []).forEach(function (x) { if (x.v) h += dat('<a href="mailto:' + esc(x.v) + '">' + esc(x.v) + '</a>', x.l + ' · trabajo'); });
+    (d.dirs || []).concat((t.dirs || []).map(function (x) { return { l: x.l + ' · trabajo', v: x.v }; })).forEach(function (x) { if (x.v) h += dat('<a href="https://www.google.com/maps/search/' + encodeURIComponent(x.v) + '" target="_blank" rel="noopener">' + esc(x.v) + '</a>', x.l); });
+    if (d.cumple) h += dat(esc(dmTxt(d.cumple.split('-').reverse().join('-'))), 'Cumpleaños');
+    if (sa) h += dat(esc(dmTxt(sa.dm)), 'Santo' + (sa.s && sa.s !== 'santo' ? ' · ' + sa.s : ''));
+    (d.extra || []).forEach(function (x) { if (x.v) h += dat(/^https?:\/\//.test(x.v) ? '<a href="' + esc(x.v) + '" target="_blank" rel="noopener">' + esc(x.v) + '</a>' : esc(x.v), x.l); });
+    var gs = gruposDe(d); if (gs.length) h += dat(gs.map(function (g) { return '<span class="cdot" style="background:' + colorGrupo(g) + '"></span>' + esc(g); }).join(' &nbsp; '), gs.length > 1 ? 'Grupos' : 'Grupo');
+    if (d.notas) h += dat(esc(d.notas).replace(/\n/g, '<br>'), 'Notas');
+    h += dat(esc({ personal: 'Personal', trabajo: 'Trabajo', ambas: 'Personal y Trabajo' }[d.rama || 'personal']), 'Rama');
+    return h + '</div>';
+  }
+  /* --- formulario dentro de la zona B --- */
+  var CAMPOS_BASE = [['emails', '✉ Correo electrónico'], ['cumple', '🎂 Cumpleaños'], ['dirs', '⌖ Dirección'], ['santo', '✝ Santo'], ['trabajo', '💼 Datos de trabajo'], ['otro', '☰ Otro']];
+  function cFormEstado(id, yo) {
+    var it = id && item(id), d = it ? JSON.parse(JSON.stringify(it.d)) : yo ? yoDatos() : { k: 'contacto', rama: ramaDef(), tels: [], emails: [], dirs: [], trabajo: { empresa: '', cargo: '', tels: [], emails: [], dirs: [] }, extra: [] };
+    if (!yo) d.grupos = gruposDe(d);
+    d.trabajo = d.trabajo || { tels: [], emails: [], dirs: [] }; d.extra = d.extra || [];
+    var abiertos = {};
+    if ((d.emails || []).some(function (x) { return x.v; })) abiertos.emails = 1;
+    if (d.cumple) abiertos.cumple = 1;
+    if ((d.dirs || []).some(function (x) { return x.v; })) abiertos.dirs = 1;
+    if (d.santo && d.santo.modo && d.santo.modo !== 'auto') abiertos.santo = 1;
+    var tr = d.trabajo; if (tr.cargo || (tr.tels || []).some(function (x) { return x.v; }) || (tr.emails || []).some(function (x) { return x.v; }) || (tr.dirs || []).some(function (x) { return x.v; })) abiertos.trabajo = 1;
+    return { id: id || null, d: d, ab: abiertos, yo: !!yo };
+  }
+  function extraFila(x, fijo) {
+    return '<div class="mrow xrow"><input class="xlab" value="' + esc(x.l || '') + '" placeholder="Nombre del dato"' + (fijo ? ' readonly' : '') + ' aria-label="Nombre del dato"><input class="xval" value="' + esc(x.v || '') + '" aria-label="Valor"><button type="button" class="btn sm" data-xadd="' + esc(x.l || '') + '" aria-label="Añadir otro">+</button><button type="button" class="btn sm del" data-xdel="1" aria-label="Quitar">✕</button></div>';
+  }
+  function cFormHTML(F) {
+    var d = F.d, t = d.trabajo || {}, ab = F.ab, campos = pref().cCampos || [];
+    var gg = Object.assign({}, gruposUsados(), pref().gruposCol || {}), mis = d.grupos || []; mis.forEach(function (g) { gg[g] = 1; }); var grupos = Object.keys(gg).sort();
+    var h = '<div class="cfhead"><button type="button" class="cico" data-a="cCerrar" aria-label="Cancelar">✕</button><b>' + (F.yo ? 'Tu información' : F.id ? 'Editar contacto' : 'Crear contacto') + '</b><span class="sp"></span>' + (F.yo ? '' : '<button type="button" class="cico' + (d.fav ? ' on' : '') + '" data-cfav="1" aria-label="Favorito" aria-pressed="' + !!d.fav + '">' + (d.fav ? '★' : '☆') + '</button>') + '<button class="btn pri" type="submit">Guardar</button></div>';
+    if (F.yo) h += '<p class="note">Solo la ves tú. Al guardar, los datos nuevos quedan con 🔒 (no se comparten); en tu ficha tocas el candado para pasarlos a 🔓.</p>';
+    if (d.google) h += '<p class="note">Nombre, teléfonos y correos vienen de Google: cámbialos allí. Aquí puedes añadir el resto.</p>';
+    h += '<div class="cfoto">' + (d.foto ? '<span class="ccir xxl" style="background-image:url(' + d.foto + ')"></span>' : '<button type="button" class="cfadd" data-cfoto="1" aria-label="Añadir imagen">🖼</button>') + '<div><button type="button" class="lnkbtn" data-cfoto="1">' + (d.foto ? 'Cambiar imagen' : 'Añadir imagen') + '</button>' + (d.foto ? ' · <button type="button" class="lnkbtn" data-cfotoq="1">Quitar imagen</button>' : '') + '</div></div>';
+    if (!F.yo) h += '<div class="f">Grupos (uno o varios)<div class="gchips">' + grupos.map(function (g) { var c = colorGrupo(g); return '<label class="gchip"><input type="checkbox" name="grp" value="' + esc(g) + '"' + (mis.indexOf(g) >= 0 ? ' checked' : '') + '><span style="--gc:' + c + '">' + esc(g) + '</span></label>'; }).join('') + '<button type="button" class="gchip n" data-gnuevo="1">+ Personalizado (nuevo)</button></div></div>';
+    h += '<div class="row2"><label class="f">Nombre<input name="nombre" value="' + esc(d.nombre || '') + '" required></label><label class="f">Apellidos<input name="apellidos" value="' + esc(d.apellidos || '') + '"></label></div>';
+    h += '<label class="f">Empresa<input name="empresa" value="' + esc(t.empresa || '') + '"></label>';
+    h += bloqueMulti('tels', 'Teléfonos', d.tels, 'tel', 'Móvil');
+    h += '<label class="f">Notas<textarea name="notas" rows="3">' + esc(d.notas || '') + '</textarea></label>';
+    if (!F.yo) h += '<label class="f">Rama<select name="rama">' + RAMAS.map(function (o) { return '<option value="' + o[0] + '"' + ((d.rama || 'personal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
+    /* secciones que se abren con los botones azules */
+    if (ab.emails) h += bloqueMulti('emails', 'Correos', d.emails, 'email', 'Casa');
+    if (ab.cumple) h += '<label class="f">Cumpleaños (DD-MM)<input name="cumple" value="' + esc(d.cumple || '') + '" placeholder="15-12" pattern="\\d{2}-\\d{2}"></label>';
+    if (ab.dirs) h += bloqueMulti('dirs', 'Direcciones', d.dirs, 'text', 'Casa');
+    if (ab.santo) { var sa = d.santo || { modo: 'auto' }, au = santoAuto(d.nombre); h += '<div class="row2"><label class="f">Santo (onomástica)<select name="santoModo" class="ssel"><option value="auto"' + (sa.modo === 'auto' ? ' selected' : '') + '>Automático' + (au ? ' (' + dmTxt(au.dm) + ')' : ' (nombre no reconocido)') + '</option><option value="fecha"' + (sa.modo === 'fecha' ? ' selected' : '') + '>Elegir fecha</option><option value="ninguno"' + (sa.modo === 'ninguno' ? ' selected' : '') + '>Ninguno</option></select></label><label class="f sfecha"' + (sa.modo === 'fecha' ? '' : ' hidden') + '>Fecha del santo (DD-MM)<input name="santoFecha" value="' + esc(sa.fecha || '') + '" placeholder="08-11" pattern="\\d{2}-\\d{2}"></label></div>'; }
+    if (ab.trabajo) h += '<h4>Datos de trabajo</h4><label class="f">Cargo<input name="cargo" value="' + esc(t.cargo || '') + '"></label>' + bloqueMulti('ttels', 'Teléfonos de trabajo', t.tels, 'tel', 'Fijo') + bloqueMulti('temails', 'Correos de trabajo', t.emails, 'email', 'Otro') + bloqueMulti('tdirs', 'Direcciones de trabajo', t.dirs, 'text', 'Otro');
+    var ex = d.extra || [];
+    if (ex.length) h += '<div class="f">Otros datos<div class="xlist">' + ex.map(function (x) { return extraFila(x, campos.indexOf(x.l) >= 0); }).join('') + '</div></div>';
+    /* botones azules */
+    var bs = CAMPOS_BASE.filter(function (b) { return b[0] === 'otro' || !ab[b[0]]; }).map(function (b) { return '<button type="button" class="cbb" data-cabrir="' + b[0] + '">' + b[1] + '</button>'; });
+    campos.forEach(function (c) { bs.push('<button type="button" class="cbb" data-ccampo="' + esc(c) + '">' + esc(c) + '</button>'); });
+    bs.push('<button type="button" class="cbb o" data-cnuevo="1">+ Añadir botón</button>');
+    h += '<div class="cmas">Añadir más información</div><div class="cbbs">' + bs.join('') + '</div>';
+    if (F.id && !F.yo) h += '<div class="btns"><button class="btn del" type="button" data-a="borrar" data-id="' + F.id + '">Borrar contacto</button></div>';
     return h;
+  }
+  function leerCForm(frm, F) {
+    var fd = new FormData(frm), d = F.d, t = d.trabajo || {};
+    var gs = F.yo ? [] : fd.getAll('grp');
+    var nd = Object.assign({}, d, { k: F.yo ? 'micontacto' : 'contacto', nombre: (fd.get('nombre') || '').trim(), apellidos: (fd.get('apellidos') || '').trim(), grupos: gs, grupo: gs[0] || '', notas: (fd.get('notas') || '').trim(), rama: F.yo ? 'personal' : (fd.get('rama') || 'personal'), tels: leerMulti(frm, 'tels'), revisarNombre: false });
+    nd.trabajo = Object.assign({}, t, { empresa: (fd.get('empresa') || '').trim() });
+    if (F.ab.emails) nd.emails = leerMulti(frm, 'emails');
+    if (F.ab.cumple) nd.cumple = (fd.get('cumple') || '').trim();
+    if (F.ab.dirs) nd.dirs = leerMulti(frm, 'dirs');
+    if (F.ab.santo) nd.santo = { modo: fd.get('santoModo') || 'auto', fecha: (fd.get('santoFecha') || '').trim() };
+    if (F.ab.trabajo) Object.assign(nd.trabajo, { cargo: (fd.get('cargo') || '').trim(), tels: leerMulti(frm, 'ttels'), emails: leerMulti(frm, 'temails'), dirs: leerMulti(frm, 'tdirs') });
+    nd.extra = Array.from(frm.querySelectorAll('.xrow')).map(function (r) { return { l: r.querySelector('.xlab').value.trim() || 'Otro', v: r.querySelector('.xval').value.trim() }; });
+    return nd;
+  }
+  function cGuardarBorrador() { var frm = $('#cfrm'); if (frm && S.cForm) S.cForm.d = leerCForm(frm, S.cForm); }
+  function hookCForm() {
+    var frm = $('#cfrm'); if (!frm || frm._ok) return; frm._ok = true; var F = S.cForm;
+    frm.addEventListener('input', function () { /* el borrador se guarda al volver a pintar */ });
+    frm.addEventListener('click', async function (e) {
+      var b;
+      if ((b = e.target.closest('[data-addrow]'))) { var lst = b.closest('.mlist'); b.closest('.mrow').insertAdjacentHTML('afterend', filaMulti(b.dataset.addrow, { l: lst.dataset.def, v: '' }, b.dataset.tipo)); return; }
+      if ((b = e.target.closest('[data-delrow]'))) { var row = b.closest('.mrow'), l2 = row.closest('.mlist'); if (l2.querySelectorAll('.mrow').length > 1) row.remove(); else row.querySelector('.mval').value = ''; return; }
+      if ((b = e.target.closest('[data-xadd]'))) { b.closest('.xrow').insertAdjacentHTML('afterend', extraFila({ l: b.dataset.xadd, v: '' }, (pref().cCampos || []).indexOf(b.dataset.xadd) >= 0)); return; }
+      if ((b = e.target.closest('[data-xdel]'))) { b.closest('.xrow').remove(); return; }
+      if ((b = e.target.closest('[data-cabrir]'))) {
+        cGuardarBorrador(); var c = b.dataset.cabrir;
+        if (c === 'otro') S.cForm.d.extra = (S.cForm.d.extra || []).concat([{ l: '', v: '' }]); else S.cForm.ab[c] = 1;
+        S.cSkip = 1; render(); var nf = $('#cfrm'); var foc = c === 'otro' ? nf && Array.from(nf.querySelectorAll('.xlab')).pop() : nf && nf.querySelector({ emails: '[data-lista="emails"] .mval', cumple: '[name=cumple]', dirs: '[data-lista="dirs"] .mval', santo: '[name=santoModo]', trabajo: '[name=cargo]' }[c]); if (foc) foc.focus(); return;
+      }
+      if ((b = e.target.closest('[data-ccampo]'))) { cGuardarBorrador(); S.cForm.d.extra = (S.cForm.d.extra || []).concat([{ l: b.dataset.ccampo, v: '' }]); S.cSkip = 1; render(); var xv = $('#cfrm') && Array.from($('#cfrm').querySelectorAll('.xval')).pop(); if (xv) xv.focus(); return; }
+      if (e.target.closest('[data-cnuevo]')) {
+        var n = (prompt('Nombre del dato nuevo (por ejemplo «Matrícula» o «Web»):') || '').trim(); if (!n) return;
+        cGuardarBorrador(); var cc = (pref().cCampos || []).slice(); if (cc.indexOf(n) < 0) cc.push(n); await setPref({ cCampos: cc });
+        S.cForm.d.extra = (S.cForm.d.extra || []).concat([{ l: n, v: '' }]); S.cSkip = 1; render(); var xv2 = $('#cfrm') && Array.from($('#cfrm').querySelectorAll('.xval')).pop(); if (xv2) xv2.focus(); return;
+      }
+      if (e.target.closest('[data-gnuevo]')) {
+        var gn = (prompt('Nombre del grupo nuevo:') || '').trim(); if (!gn) return;
+        cGuardarBorrador(); var gl = S.cForm.d.grupos || []; if (gl.indexOf(gn) < 0) gl.push(gn); S.cForm.d.grupos = gl; S.cForm.d.grupo = gl[0];
+        if (!(pref().gruposCol || {})[gn]) { var gc0 = Object.assign({}, pref().gruposCol || {}); gc0[gn] = colorGrupo(gn); await setPref({ gruposCol: gc0 }); }
+        S.cSkip = 1; render(); return;
+      }
+      if (e.target.closest('[data-cfav]')) { cGuardarBorrador(); S.cForm.d.fav = !S.cForm.d.fav; S.cSkip = 1; render(); return; }
+      if (e.target.closest('[data-cfotoq]')) { cGuardarBorrador(); delete S.cForm.d.foto; S.cSkip = 1; render(); return; }
+      if (e.target.closest('[data-cfoto]')) {
+        var inp = $('#fileIn'); inp.value = ''; inp.accept = 'image/*'; inp.multiple = false;
+        inp.onchange = async function () {
+          var f = inp.files[0]; if (!f) return;
+          try {
+            var im = await cargarImg(f), n2 = 256, cv = document.createElement('canvas'); cv.width = cv.height = n2;
+            var w = im.naturalWidth, hh = im.naturalHeight, q = Math.min(w, hh); cv.getContext('2d').drawImage(im, (w - q) / 2, (hh - q) / 2, q, q, 0, 0, n2, n2);
+            cGuardarBorrador(); S.cForm.d.foto = cv.toDataURL('image/jpeg', 0.85); S.cSkip = 1; render();
+          } catch (er) { alert(er.message); }
+        };
+        inp.click();
+      }
+    });
+    frm.addEventListener('change', function (e) {
+      if (e.target.classList.contains('mlab')) { var c = e.target.parentNode.querySelector('.mcus'); c.hidden = e.target.value !== 'Personalizado'; if (!c.hidden) c.focus(); }
+      if (e.target.classList.contains('gsel')) { var g = frm.querySelector('.gnew'); g.hidden = e.target.value !== '__p'; if (!g.hidden) g.focus(); }
+      if (e.target.classList.contains('ssel')) frm.querySelector('.sfecha').hidden = e.target.value !== 'fecha';
+    });
+    frm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var nd = leerCForm(frm, F);
+      if (!nd.nombre && !nd.apellidos) { alert('Escribe al menos el nombre.'); return; }
+      var texto = [nd.notas, nd.trabajo.empresa, nd.trabajo.cargo].concat((nd.dirs || []).map(function (x) { return x.v; })).concat(nd.extra.map(function (x) { return x.v; })).join(' ');
+      if (/\d[\d -]{11,}\d/.test(texto)) { alert('Por seguridad no guardes números de tarjeta o de cuenta completos.'); return; }
+      nd.extra = nd.extra.filter(function (x) { return x.v; });
+      if (F.yo) { var yid = await putObj(ME, F.id, nd, ''); S.cForm = null; S.cB = 'yo'; commit(); S.cSkip = 1; render(); toast('Guardado'); return yid; }
+      var faltan = nd.grupos.filter(function (g) { return !(pref().gruposCol || {})[g]; });
+      if (faltan.length) { var gc = Object.assign({}, pref().gruposCol || {}); faltan.forEach(function (g) { gc[g] = colorGrupo(g); }); await setPref({ gruposCol: gc }); }
+      if (!F.id) {
+        var ya = contactoCoincide(nd);
+        if (ya && confirm('Ya existe «' + nombreC(ya.d) + '» con este teléfono o correo.\n\nAceptar = juntar con él\nCancelar = crear igualmente')) {
+          var gu = gruposDe(ya.d); nd.grupos.forEach(function (g) { if (gu.indexOf(g) < 0) gu.push(g); });
+          await putObj(ME, ya.id, Object.assign(mergeData([ya.d, nd]), { foto: ya.d.foto || nd.foto, fav: ya.d.fav || nd.fav, extra: (ya.d.extra || []).concat(nd.extra), grupos: gu, grupo: gu[0] || '' }), '');
+          S.cForm = null; S.cB = 'ficha'; S.cSel = ya.id; commit(); S.cSkip = 1; render(); toast('Juntado con «' + nombreC(ya.d) + '»'); return;
+        }
+      }
+      var id = await putObj(ME, F.id, nd, '');
+      S.cForm = null; S.cB = 'ficha'; S.cSel = F.id || id; commit(); S.cSkip = 1; render(); toast('Guardado');
+    });
+  }
+  V.contactos = function () {
+    var pc = esPC(), rev = privados('contacto').filter(function (k) { return k.d.revisarNombre; }).length, b = cBuscaSel();
+    if (S.cForm && $('#cfrm') && !S.cSkip) cGuardarBorrador(); S.cSkip = 0;
+    if (S.cB === 'ficha' && !(S.cSel && item(S.cSel) && !item(S.cSel).d.papelera)) S.cB = 'fav';
+    var h = '<div class="btns"><button class="btn" data-a="importar" data-v="contactos">Importar de Google (CSV o vCard)</button><button class="btn" data-a="ir" data-v="duplicados">Buscar duplicados</button></div>';
+    if (rev) h += '<div class="note click" data-a="ir" data-v="revisarNombres">Hay ' + rev + ' nombre' + (rev > 1 ? 's' : '') + ' para revisar (Nombre y Apellidos). Tócame.</div>';
+    var fil = b.g.length ? '<div class="cfil">Filtro: ' + b.g.map(function (g) { return '<button class="gchip on" style="--gc:' + colorGrupo(g) + '" data-a="cFiltroQuitar" data-v="' + esc(g) + '" aria-label="Quitar filtro ' + esc(g) + '">' + esc(g) + ' ✕</button>'; }).join('') + (b.g.length > 1 ? '<button class="lnkbtn" data-a="cFiltroQuitar">Quitar todos</button>' : '') + '</div>' : '';
+    var zA = '<div class="cza"><div class="csbox"><label class="sr" for="cq">Buscar contactos</label><input id="cq" type="search" placeholder="Buscar contactos" value="' + esc(b.q) + '" autocomplete="off"><button class="crd t' + (b.t ? ' on' : '') + '" data-a="cRama" data-v="t" aria-pressed="' + b.t + '" title="Buscar en Trabajo">T</button><button class="crd p' + (b.p ? ' on' : '') + '" data-a="cRama" data-v="p" aria-pressed="' + b.p + '" title="Buscar en Personal">P</button><button class="cord" data-a="cOrden" aria-label="Ordenar por…" title="Ordenar por…">☰</button></div>' +
+      fil + (pc ? '' : yoFranjaHTML() + '<div class="cfavm">' + privados('contacto').filter(function (k) { return k.d.fav && porRama(k.d); }).map(function (k) { return '<button class="cfavb" data-a="cSel" data-id="' + k.id + '">' + cCir(k.d, 'lg') + '<span>' + esc(k.d.nombre || nombreC(k.d)) + '</span></button>'; }).join('') + '</div>') +
+      '<div class="czl" id="czl">' + listaContactosHTML() + '</div></div>';
+    var atras = pc ? '' : '<button class="cback" data-a="cCerrar" aria-label="Volver a la lista">←</button>';
+    var zB = '<div class="czb">' + (S.cB === 'form' && S.cForm ? '<form id="cfrm" class="cform" novalidate>' + cFormHTML(S.cForm) + '</form>' : S.cB === 'ficha' ? atras + (pc ? yoFranjaHTML() : '') + fichaHTML(item(S.cSel)) : S.cB === 'yo' ? atras + (pc ? yoFranjaHTML() : '') + yoFichaHTML() : yoFranjaHTML() + '<h3 class="cfh">FAVORITOS</h3>' + favoritosHTML()) + '</div>';
+    if (pc) return h + '<div class="cz">' + zA + zB + '</div>';
+    return S.cB === 'ficha' || S.cB === 'form' || S.cB === 'yo' ? '<div class="czm">' + zB + '</div>' : h + zA;
   };
+  async function cElegirOrden() {
+    var o = cModo(), ops = [['nombre', 'Inicial del nombre'], ['apellido', 'Inicial del apellido']], b = cBuscaSel(), gs = Object.keys(Object.assign({}, gruposUsados(), pref().gruposCol || {})).sort();
+    var fd = await dialogo('<h3>Ordenar por…</h3><div class="menuops">' + ops.map(function (x) { return '<button class="btn' + (x[0] === o ? ' pri' : '') + '" value="' + x[0] + '" formnovalidate>' + (x[0] === o ? '✓ ' : '') + x[1] + '</button>'; }).join('') + '</div>' +
+      '<h4>Filtrar por grupo</h4>' + (gs.length ? '<div class="gchips">' + gs.map(function (g) { return '<button class="gchip fb' + (b.g.indexOf(g) >= 0 ? ' on' : '') + '" style="--gc:' + colorGrupo(g) + '" value="g:' + esc(g) + '" formnovalidate>' + esc(g) + '</button>'; }).join('') + '</div>' : '<p class="muted">Aún no hay grupos.</p>') +
+      '<div class="menuops">' + (b.g.length ? '<button class="btn" value="sinfiltro" formnovalidate>Quitar filtro</button>' : '') + '<button class="btn" value="gestionar" formnovalidate>⚙ Gestionar grupos y campos</button><button class="btn" value="cancel" formnovalidate>Cerrar</button></div>');
+    if (!fd) return; var v = fd.get('_btn');
+    if (v === 'gestionar') { location.hash = 'gestionar'; return; }
+    if (v === 'sinfiltro') { b.g = []; render(); return; }
+    if (v.indexOf('g:') === 0) { var g = v.slice(2), i = b.g.indexOf(g); if (i >= 0) b.g.splice(i, 1); else b.g.push(g); render(); return cElegirOrden(); }
+    await setPref({ cOrden: v }); render();
+  }
+  /* ================= cambio 23: «Tu información» (ficha propia, privada) y compartir .vcf con candados ================= */
+  function yoUsuario() { return usuarios().filter(function (u) { return u.id === ME.id; })[0] || { nombre: '' }; }
+  function yoItem() { return privados('micontacto')[0] || null; }
+  function yoDatos() {
+    var it = yoItem(); if (it) return JSON.parse(JSON.stringify(it.d));
+    return { k: 'micontacto', nombre: yoUsuario().nombre || '', apellidos: '', tels: [], emails: [], dirs: [], trabajo: { empresa: '', cargo: '', tels: [], emails: [], dirs: [] }, extra: [], comp: {} };
+  }
+  function yoFoto(d) { return d.foto || yoUsuario().img || ''; }
+  function yoCir(d, cls) { return cCir(Object.assign({}, d, { foto: yoFoto(d) }), cls); }
+  function vEsc(v) { return String(v).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;'); }
+  function vTipo(l, trab) { l = norm(l || ''); return trab || /trabajo/.test(l) ? 'WORK' : /movil|celular/.test(l) ? 'CELL' : /casa|personal/.test(l) ? 'HOME' : 'OTHER'; }
+  /* lista de campos de mi ficha: cada uno con su clave (candado), etiqueta, valor y línea vCard */
+  function yoCampos(d) {
+    var r = [], t = d.trabajo || {};
+    function add(k, l, v, vcf, html) { if (v) r.push({ k: k, l: l, v: v, vcf: vcf, html: html || esc(v) }); }
+    var f = yoFoto(d); if (f) add('foto', 'Foto', 'Imagen', 'PHOTO;ENCODING=b;TYPE=' + ((f.match(/^data:image\/(\w+)/) || [0, 'jpeg'])[1].toUpperCase().replace('JPG', 'JPEG')) + ':' + f.split(',')[1], '<span class="ccir sm" style="background-image:url(' + f + ')"></span>');
+    (d.tels || []).forEach(function (x) { add('tel|' + x.v, x.l || 'Teléfono', x.v, 'TEL;TYPE=' + (vTipo(x.l) === 'CELL' ? 'CELL' : vTipo(x.l) + ',VOICE') + ':' + vEsc(x.v)); });
+    (d.emails || []).forEach(function (x) { add('mail|' + x.v, 'Correo · ' + (x.l || ''), x.v, 'EMAIL;TYPE=INTERNET,' + vTipo(x.l) + ':' + vEsc(x.v)); });
+    (d.dirs || []).forEach(function (x) { add('dir|' + x.v, 'Dirección · ' + (x.l || ''), x.v, 'ADR;TYPE=' + vTipo(x.l) + ':;;' + vEsc(x.v) + ';;;;'); });
+    if (d.cumple) { var p = d.cumple.split('-'); add('cumple|' + d.cumple, 'Cumpleaños', dmTxt(p[1] + '-' + p[0]), 'BDAY:--' + p[1] + '-' + p[0]); }
+    add('emp|' + (t.empresa || ''), 'Empresa', t.empresa, 'ORG:' + vEsc(t.empresa || ''));
+    add('cargo|' + (t.cargo || ''), 'Cargo', t.cargo, 'TITLE:' + vEsc(t.cargo || ''));
+    (t.tels || []).forEach(function (x) { add('ttel|' + x.v, (x.l || 'Teléfono') + ' · trabajo', x.v, 'TEL;TYPE=WORK,VOICE:' + vEsc(x.v)); });
+    (t.emails || []).forEach(function (x) { add('tmail|' + x.v, 'Correo · trabajo', x.v, 'EMAIL;TYPE=INTERNET,WORK:' + vEsc(x.v)); });
+    (t.dirs || []).forEach(function (x) { add('tdir|' + x.v, 'Dirección · trabajo', x.v, 'ADR;TYPE=WORK:;;' + vEsc(x.v) + ';;;;'); });
+    (d.extra || []).forEach(function (x) { add('x|' + x.l + '|' + x.v, x.l, x.v, 'NOTE:' + vEsc(x.l + ': ' + x.v)); });
+    add('notas|' + (d.notas || ''), 'Notas', d.notas, 'NOTE:' + vEsc(d.notas || ''));
+    return r;
+  }
+  function yoNombre(d) { return [d.nombre, d.apellidos].filter(Boolean).join(' ') || yoUsuario().nombre || 'Yo'; }
+  function yoFranjaHTML() {
+    var d = yoDatos();
+    return '<div class="cyo' + (S.cB === 'yo' ? ' on' : '') + '"><button class="cyob" data-a="cYo" aria-label="Abrir tu información">' + yoCir(d, 'lg') + '<span class="tx"><small>Tu información</small><b>' + esc(yoNombre(d)) + '</b></span></button><button class="btn sm" data-a="cYoCompartir">⇪ Compartir</button></div>';
+  }
+  function yoFichaHTML() {
+    var d = yoDatos(), comp = d.comp || {}, cs = yoCampos(d);
+    var h = '<div class="cficha"><div class="ctools"><button class="cico" data-a="cYoEditar" aria-label="Editar tu información">✎</button>' + (esPC() ? '<button class="cico" data-a="cCerrar" aria-label="Cerrar">✕</button>' : '') + '</div>' +
+      yoCir(d, 'xxl') + '<h2>' + esc(yoNombre(d)) + ' <span class="clk fijo" title="El nombre siempre se comparte">🔓</span></h2><div class="csub">Tu información · solo la ves tú</div>' +
+      '<button class="btn pri cshare" data-a="cYoCompartir">⇪ Compartir (.vcf)</button>';
+    if (!cs.length) h += '<div class="empty">Aún no has rellenado tu ficha. Pulsa ✎ para añadir tus datos.</div>';
+    cs.forEach(function (c) { var on = !!comp[c.k]; h += '<div class="cdat' + (on ? '' : ' lk') + '"><span><b>' + c.html + '</b><small>' + esc(c.l) + '</small></span><button class="clk' + (on ? ' on' : '') + '" data-a="cYoLock" data-k="' + esc(c.k) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Se comparte. Pulsa para no compartir' : 'No se comparte. Pulsa para compartir') + '">' + (on ? '🔓' : '🔒') + '</button></div>'; });
+    if (cs.length) h += '<p class="muted csm">🔓 se comparte · 🔒 no se comparte. Toca el candado para cambiarlo.</p>';
+    return h + '</div>';
+  }
+  function yoVcf(d, keys) {
+    var cs = yoCampos(d).filter(function (c) { return keys.indexOf(c.k) >= 0; }), notas = [];
+    var l = ['BEGIN:VCARD', 'VERSION:3.0', 'N:' + vEsc(d.apellidos || '') + ';' + vEsc(d.nombre || yoNombre(d)) + ';;;', 'FN:' + vEsc(yoNombre(d))];
+    cs.forEach(function (c) { if (c.vcf.indexOf('NOTE:') === 0) notas.push(c.vcf.slice(5)); else l.push(c.vcf); });
+    if (notas.length) l.push('NOTE:' + notas.join('\\n'));
+    l.push('END:VCARD');
+    return l.map(function (x) { var o = []; while (x.length > 75) { o.push(x.slice(0, 75)); x = ' ' + x.slice(75); } o.push(x); return o.join('\r\n'); }).join('\r\n') + '\r\n';
+  }
+  async function yoCompartir() {
+    var d = yoDatos(), comp = d.comp || {}, cs = yoCampos(d).filter(function (c) { return comp[c.k]; });
+    var fd = await dialogo('<h3>Compartir mi ficha</h3><p class="muted">Solo salen los campos 🔓. Los 🔒 no se pueden mandar.</p><div class="yolst"><label class="yoli"><input type="checkbox" checked disabled><span>Nombre</span><small>' + esc(yoNombre(d)) + '</small></label>' +
+      cs.map(function (c) { return '<label class="yoli"><input type="checkbox" name="c" value="' + esc(c.k) + '" checked><span>' + esc(c.l) + '</span><small>' + esc(c.k === 'foto' ? 'Imagen' : c.v) + '</small></label>'; }).join('') + '</div>' +
+      (cs.length ? '' : '<p class="note">Solo se mandará tu nombre. Abre tu ficha y pasa a 🔓 los datos que quieras compartir.</p>') +
+      '<div class="btns"><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn pri" value="ok">Crear .vcf y compartir</button></div>');
+    if (!fd) return;
+    var txt = yoVcf(d, fd.getAll('c')), nom = yoNombre(d).replace(/[^\wÀ-ÿ -]/g, '').trim() || 'contacto', file;
+    try { file = new File([txt], nom + '.vcf', { type: 'text/vcard' }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: yoNombre(d) }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/vcard' })); a.download = nom + '.vcf'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('Descargado ' + nom + '.vcf');
+  }
   V.revisarNombres = function () {
     var l = privados('contacto').filter(function (k) { return k.d.revisarNombre; });
     var h = '<div class="btns"><button class="btn" data-a="ir" data-v="contactos">‹ Contactos</button></div><h2>Revisar nombres</h2>';
@@ -1869,18 +2161,19 @@
   var KIND_DE = { tels: 'tel', ttels: 'tel', emails: 'mail', temails: 'mail', dirs: 'dir', tdirs: 'dir' };
   function camposDe(d, kind) { var t = d.trabajo || {}; return kind === 'tel' ? (d.tels || []).concat(t.tels || []) : kind === 'mail' ? (d.emails || []).concat(t.emails || []) : (d.dirs || []).concat(t.dirs || []); }
   function etiquetasPropias(kind) { var c = {}; privados('contacto').forEach(function (k) { camposDe(k.d, kind).forEach(function (f) { if (f && f.l && ETQ.indexOf(f.l) < 0) c[f.l] = (c[f.l] || 0) + 1; }); }); return c; }
-  function gruposUsados() { var c = {}; privados('contacto').forEach(function (k) { if (k.d.grupo) c[k.d.grupo] = (c[k.d.grupo] || 0) + 1; }); return c; }
+  function gruposUsados() { var c = {}; privados('contacto').forEach(function (k) { gruposDe(k.d).forEach(function (g) { c[g] = (c[g] || 0) + 1; }); }); return c; }
   function itemsEditables() { return Object.keys(D).map(item).filter(function (it) { return it && it.d.k === 'item' && !it.d.papelera && (!it.sh || aceptado(it.sh)); }); }
   function catsPropias() { var c = {}; itemsEditables().forEach(function (i) { var x = i.d.cat; if (x && CATS.indexOf(x) < 0) c[x] = (c[x] || 0) + 1; }); return c; }
   V.gestionar = function () {
     function seccion(titulo, tipo, obj, nota) {
       var ks = Object.keys(obj).sort();
       return '<h2>' + titulo + '</h2>' + (nota ? '<p class="muted">' + nota + '</p>' : '') + '<div class="card list">' + (ks.length ? ks.map(function (k) {
-        return '<div class="item wrap"><span class="tx"><b>' + esc(k) + '</b><small>' + obj[k] + ' en uso</small></span><button class="btn sm" data-a="gesRen" data-t="' + tipo + '" data-v="' + esc(k) + '">Renombrar</button><button class="btn sm del" data-a="gesDel" data-t="' + tipo + '" data-v="' + esc(k) + '">Borrar</button></div>';
+        return '<div class="item wrap">' + (tipo === 'grupo' ? '<button class="gcol" data-a="gesColor" data-v="' + esc(k) + '" style="background:' + colorGrupo(k) + '" aria-label="Cambiar color de ' + esc(k) + '"></button>' : '') + '<span class="tx"><b>' + esc(k) + '</b><small>' + obj[k] + ' en uso</small></span><button class="btn sm" data-a="gesRen" data-t="' + tipo + '" data-v="' + esc(k) + '">Renombrar</button><button class="btn sm del" data-a="gesDel" data-t="' + tipo + '" data-v="' + esc(k) + '">Borrar</button></div>';
       }).join('') : '<div class="empty">Ninguno todavía.</div>') + '</div>';
     }
     return '<div class="btns"><button class="btn" data-a="ir" data-v="contactos">‹ Contactos</button><button class="btn" data-a="ir" data-v="compras">‹ Compras</button></div><h2>Gestionar grupos, campos y categorías</h2><p class="muted">Aquí salen los que has creado tú (con «Personalizado» u «Otra…»). Los que ya no usa nadie desaparecen solos.</p>' +
-      seccion('Grupos de contactos', 'grupo', gruposUsados(), 'Si borras un grupo, sus contactos quedan «Sin grupo».') +
+      seccion('Grupos de contactos', 'grupo', gruposUsados(), 'Pulsa el círculo de color para cambiar el color del grupo. Si borras un grupo, sus contactos quedan «Sin grupo» (en gris).') +
+      '<h2>Botones de datos propios (contactos)</h2><p class="muted">Los creados con «+ Añadir botón». Si quitas uno, deja de salir como botón; los datos ya guardados en los contactos se conservan.</p><div class="card list">' + ((pref().cCampos || []).map(function (c, i) { return '<div class="item wrap"><span class="tx"><b>' + esc(c) + '</b></span><button class="btn sm del" data-a="cCampoDel" data-i="' + i + '">Quitar</button></div>'; }).join('') || '<div class="empty">Ninguno todavía.</div>') + '</div>' +
       seccion('Nombres de campo · teléfonos', 'tel', etiquetasPropias('tel'), 'Si borras uno, esos campos pasan a llamarse «Otro».') +
       seccion('Nombres de campo · correos', 'mail', etiquetasPropias('mail')) +
       seccion('Nombres de campo · direcciones', 'dir', etiquetasPropias('dir')) +
@@ -1896,7 +2189,7 @@
     var cs = privados('contacto');
     for (var j = 0; j < cs.length; j++) {
       var nd = JSON.parse(JSON.stringify(cs[j].d)), cambio = false;
-      if (tipo === 'grupo') { if (nd.grupo === viejo) { nd.grupo = nuevo; cambio = true; } }
+      if (tipo === 'grupo') { var gl = gruposDe(nd); if (gl.indexOf(viejo) >= 0) { gl = gl.map(function (g) { return g === viejo ? nuevo : g; }).filter(Boolean).filter(function (g, i, a) { return a.indexOf(g) === i; }); nd.grupos = gl; nd.grupo = gl[0] || ''; cambio = true; } }
       else {
         var ks = { tel: ['tels'], mail: ['emails'], dir: ['dirs'] }[tipo][0];
         [nd[ks] || [], (nd.trabajo || {})[ks] || []].forEach(function (arr) { arr.forEach(function (f) { if (f.l === viejo) { f.l = nuevo || 'Otro'; cambio = true; } }); });
@@ -2457,9 +2750,9 @@
     tfiltro: function (d) { S.tfiltro = d.v; render(); },
     nuevo: function () {
       if (BLOC[S.view] && !(S.view === 'compras' && S.lista)) { var sb = selB(S.view); if (!sb.pag || sb.pag[0] === '_') return toast('Elige o crea primero una página'); return abrirTarjeta(S.view, null, sb.pag); }
-      var k = NUEVO[S.view] || 'evento'; if (k === 'contacto') return abrirContacto(); if (S.view === 'calendario' || S.view === 'inicio') return abrirForm('evento', null, { switchET: true }); abrirForm(k); },
+      var k = NUEVO[S.view] || 'evento'; if (k === 'contacto') { S.cForm = cFormEstado(null); S.cB = 'form'; if (S.view !== 'contactos') location.hash = 'contactos'; render(); var nf = $('#cfrm [name=nombre]'); if (nf) nf.focus(); return; } if (S.view === 'calendario' || S.view === 'inicio') return abrirForm('evento', null, { switchET: true }); abrirForm(k); },
     nuevoCal: function () { abrirForm('cal'); },
-    editar: function (d) { var it = item(d.id); if (!it) return; if (it.d.k === 'contacto') abrirContacto(it); else if (esTarjeta(it.d.k)) return abrirTarjeta(modDeK(it.d.k), it); abrirForm(it.d.k === 'evento' && it.d.rec ? 'recordatorio' : it.d.k, it); },
+    editar: function (d) { var it = item(d.id); if (!it) return; if (it.d.k === 'contacto') { S.cSel = it.id; S.cB = 'ficha'; S.cForm = null; S.q = ''; $('#q').value = ''; if (S.view !== 'contactos') location.hash = 'contactos'; render(); return; } else if (esTarjeta(it.d.k)) return abrirTarjeta(modDeK(it.d.k), it); abrirForm(it.d.k === 'evento' && it.d.rec ? 'recordatorio' : it.d.k, it); },
     contactar: function (d) { return contactar(d.id, d.v); },
     irHoy: function () { today = new Date(); S.sel = ymd(today); S.month = new Date(today.getFullYear(), today.getMonth(), 1); S.q = ''; $('#q').value = ''; if (location.hash !== '#calendario') location.hash = 'calendario'; else render(); },
     gesRen: async function (d) {
@@ -2658,6 +2951,23 @@
       if (u) { s.sec = u.d.sec; s.sub = u.id; s.pag = p.id; } else { s.sec = '_comp'; s.sub = '_comp'; s.pag = p.id; }
       if (!esPC()) setNivel(mod, 3); saveDev(); S.q = ''; $('#q').value = ''; location.hash = mod; render();
     },
+    cSel: function (d) { if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; S.cSel = d.id; S.cB = 'ficha'; S.cForm = null; render(); if (!esPC()) window.scrollTo(0, 0); },
+    cFav: async function (d) { var it = item(d.id); if (!it) return; await putObj(ME, it.id, Object.assign({}, it.d, { fav: !it.d.fav }), ''); commit(); render(); toast(it.d.fav ? 'Quitado de favoritos' : 'Añadido a favoritos'); },
+    cEditar: function (d) { S.cForm = cFormEstado(d.id); S.cB = 'form'; render(); },
+    cCerrar: function () { if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; var eraYo = S.cB === 'form' && S.cForm && S.cForm.yo; S.cForm = null; if (eraYo) { S.cB = 'yo'; render(); return; } S.cB = S.cB === 'form' && S.cSel && item(S.cSel) && esPC() ? 'ficha' : 'fav'; if (!esPC()) S.cB = 'fav'; render(); },
+    cRama: function (d) { var b = cBuscaSel(); b[d.v] = !b[d.v]; if (!b.p && !b.t) b[d.v === 'p' ? 't' : 'p'] = true; render(); var q = $('#cq'); if (q && b.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } },
+    cOrden: function () { return cElegirOrden(); },
+    cFiltroQuitar: function (d) { var b = cBuscaSel(); b.g = d.v ? b.g.filter(function (g) { return g !== d.v; }) : []; render(); },
+    cYo: function () { if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; S.cForm = null; S.cB = 'yo'; render(); if (!esPC()) window.scrollTo(0, 0); },
+    cYoEditar: function () { var it = yoItem(); S.cForm = cFormEstado(it ? it.id : null, true); S.cB = 'form'; render(); },
+    cYoLock: async function (d) { var it = yoItem(); if (!it) return; var c = Object.assign({}, it.d.comp || {}); if (c[d.k]) delete c[d.k]; else c[d.k] = true; await putObj(ME, it.id, Object.assign({}, it.d, { comp: c }), ''); commit(); render(); },
+    cYoCompartir: function () { return yoCompartir(); },
+    gesColor: async function (d) {
+      var g = d.v, act = colorGrupo(g);
+      var fd = await dialogo('<h3>Color del grupo «' + esc(g) + '»</h3><div class="colores">' + COL_GRUPO.concat(['#6B7280']).map(function (c) { return '<button class="colbtn" value="' + c + '" style="background:' + c + (c === act ? ';outline:3px solid #fff' : '') + '" aria-label="' + c + '"></button>'; }).join('') + '</div><div class="btns"><button class="btn" value="cancel" formnovalidate>Cancelar</button></div>');
+      if (!fd) return; var gc = Object.assign({}, pref().gruposCol || {}); gc[g] = fd.get('_btn'); await setPref({ gruposCol: gc }); render();
+    },
+    cCampoDel: async function (d) { var cc = (pref().cCampos || []).slice(); if (!confirm('¿Quitar el botón «' + cc[+d.i] + '»?')) return; cc.splice(+d.i, 1); await setPref({ cCampos: cc }); render(); },
     bGestionar: function (d) { S.secMod = d.mod; location.hash = 'secciones'; },
     bSecVer: async function (d) {
       var c = item(d.id); if (!c) return;
@@ -2881,6 +3191,7 @@
     if (t.id === 'letraSel') { dev.letraUltima = t.value; saveDev(); render(); }
     if (t.id === 'itC') { var n = $('#itCn'); if (n) { n.hidden = t.value !== '__otra'; if (!n.hidden) n.focus(); } }
   });
+  document.addEventListener('input', function (e) { if (e.target.id === 'cq') { cBuscaSel().q = e.target.value; var zl = $('#czl'); if (zl) { zl.innerHTML = listaContactosHTML(); zl.scrollTop = 0; } } });
   document.addEventListener('input', function (e) { if (e.target.id === 'itL') { var tt = $('#itT'); if (tt && !tt.value.trim()) tt.value = nombreDeEnlace(e.target.value); } });
   document.addEventListener('change', function (e) { if (e.target.id === 'plazoSel') setPref({ plazoPapelera: +e.target.value }).then(function () { render(); toast('Plazo de la papelera: ' + plazoTxt(+e.target.value)); }); });
   $('#q').addEventListener('input', function (e) { S.q = e.target.value.trim(); render(); });
