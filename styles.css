@@ -608,3 +608,5 @@ body.rP.rT .fabin{background:linear-gradient(90deg,#F97316 50%,#1D4ED8 50%);colo
  body.zonas .czm{overflow-y:auto}
  .imov .cyo{margin:8px 0 4px}
 }
+/* cambio 25: el nombre personalizado se escribe en el sitio del selector */
+.mrow .mcus{grid-column:1;grid-row:1;min-width:0;border:2px solid #F97316!important;outline:none;border-radius:10px;padding:0 10px;min-height:44px;font-size:15px;background:var(--field,#fff);color:var(--ink)}

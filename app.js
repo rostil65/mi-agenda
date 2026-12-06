@@ -1395,7 +1395,34 @@
   };
 
   /* ================= contactos (cambios 1 y 2) ================= */
-  var ETQ = ['Móvil', 'Casa', 'Fijo', 'Otro'];
+  var ETQ = ['Móvil', 'Casa', 'Fijo', 'Otro'], ETQ_P = '__personalizado';
+  function etqPref(kind) { return ((pref().etq || {})[kind] || []).slice(); }
+  async function etqGuardar(kind, lista) { var e = Object.assign({}, pref().etq || {}); e[kind] = lista; await setPref({ etq: e }); }
+  /* selector de etiqueta: al elegir «Personalizado…» se cambia por una casilla en el mismo sitio */
+  document.addEventListener('focusin', function (e) { var t = e.target; if (t.classList && t.classList.contains('mlab') && t.value !== ETQ_P) t.dataset.prev = t.value; });
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!t.classList || !t.classList.contains('mlab') || t.value !== ETQ_P) return;
+    var inp = t.parentNode.querySelector('.mcus'); inp.value = ''; t.hidden = true; inp.hidden = false; inp.focus();
+  });
+  function etqFijar(inp, cancelar) {
+    if (inp.hidden || inp._fijando) return; inp._fijando = true;
+    var sel = inp.parentNode.querySelector('.mlab'), n = cancelar ? '' : inp.value.trim().replace(/\s+/g, ' '), kind = sel.dataset.k;
+    if (n && ETQ.concat(['Personalizado', 'Personalizado…']).indexOf(n) < 0 || ETQ.indexOf(n) >= 0) {
+      /* añade el nombre a todos los selectores del mismo tipo que hay en pantalla */
+      document.querySelectorAll('.mlab[data-k="' + kind + '"]').forEach(function (s2) {
+        if (!Array.from(s2.options).some(function (o) { return o.value === n; })) { var o = document.createElement('option'); o.value = o.textContent = n; s2.insertBefore(o, s2.querySelector('option[value="' + ETQ_P + '"]')); }
+      });
+      sel.value = n; sel.dataset.prev = n;
+      if (ETQ.indexOf(n) < 0) { var l = etqPref(kind); if (l.indexOf(n) < 0) { l.push(n); etqGuardar(kind, l); } }
+    } else sel.value = sel.dataset.prev || ETQ[0];
+    inp.hidden = true; sel.hidden = false; inp._fijando = false;
+  }
+  document.addEventListener('focusout', function (e) { if (e.target.classList && e.target.classList.contains('mcus')) etqFijar(e.target); });
+  document.addEventListener('keydown', function (e) {
+    var t = e.target; if (!t.classList || !t.classList.contains('mcus') || t.hidden) return;
+    if (e.key === 'Enter') { e.preventDefault(); etqFijar(t); var s3 = t.parentNode.querySelector('.mlab'); s3.focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); etqFijar(t, true); t.parentNode.querySelector('.mlab').focus(); }
+  }, true);
   function nombreC(d) { return [d.nombre, d.apellidos].filter(Boolean).join(' ') || '(sin nombre)'; }
   function telsDe(d) { return (d.tels || []).concat((d.trabajo && d.trabajo.tels) || []).filter(function (x) { return x && x.v; }); }
   function mailsDe(d) { return (d.emails || []).concat((d.trabajo && d.trabajo.emails) || []).filter(function (x) { return x && x.v; }); }
@@ -1610,7 +1637,6 @@
       }
     });
     frm.addEventListener('change', function (e) {
-      if (e.target.classList.contains('mlab')) { var c = e.target.parentNode.querySelector('.mcus'); c.hidden = e.target.value !== 'Personalizado'; if (!c.hidden) c.focus(); }
       if (e.target.classList.contains('gsel')) { var g = frm.querySelector('.gnew'); g.hidden = e.target.value !== '__p'; if (!g.hidden) g.focus(); }
       if (e.target.classList.contains('ssel')) frm.querySelector('.sfecha').hidden = e.target.value !== 'fecha';
     });
@@ -1788,9 +1814,11 @@
   }
   /* --- formulario de contacto --- */
   function filaMulti(campo, f, tipo) {
-    var ops = ETQ.concat(Object.keys(etiquetasPropias(KIND_DE[campo])).sort()), std = ops.indexOf(f.l) >= 0, sel = std ? f.l : (f.l ? 'Personalizado' : 'Otro');
-    return '<div class="mrow"><select class="mlab" aria-label="Etiqueta">' + ops.concat(['Personalizado']).map(function (o) { return '<option' + (o === sel ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' +
-      '<input class="mcus" placeholder="Nombre del campo" value="' + (std ? '' : esc(f.l || '')) + '"' + (sel === 'Personalizado' ? '' : ' hidden') + ' aria-label="Etiqueta personalizada">' +
+    /* cambio 25: «Personalizado…» se escribe dentro del propio selector y queda guardado para siempre (una lista por tipo) */
+    var kind = KIND_DE[campo] || 'tel', ops = ETQ.concat(Object.keys(etiquetasPropias(kind)).sort(function (a, b) { return a.localeCompare(b); })), sel = f.l || 'Otro';
+    if (ops.indexOf(sel) < 0) ops.push(sel);
+    return '<div class="mrow"><select class="mlab" data-k="' + kind + '" aria-label="Etiqueta">' + ops.map(function (o) { return '<option value="' + esc(o) + '"' + (o === sel ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '<option value="' + ETQ_P + '">Personalizado…</option></select>' +
+      '<input class="mcus" placeholder="Escribe el nombre" hidden aria-label="Nombre personalizado (Intro para fijarlo, Esc para cancelar)">' +
       '<input class="mval" type="' + tipo + '" value="' + esc(f.v || '') + '" aria-label="Valor"><button type="button" class="btn sm" data-addrow="' + campo + '" data-tipo="' + tipo + '" aria-label="Añadir otro">+</button><button type="button" class="btn sm del" data-delrow="1" aria-label="Quitar">✕</button></div>';
   }
   function bloqueMulti(campo, titulo, arr, tipo, defL) {
@@ -1800,7 +1828,7 @@
   function leerMulti(frm, campo) {
     return Array.from(frm.querySelectorAll('.mlist[data-lista="' + campo + '"] .mrow')).map(function (r) {
       var sel = r.querySelector('.mlab').value, cus = r.querySelector('.mcus').value.trim(), v = r.querySelector('.mval').value.trim();
-      return { l: sel === 'Personalizado' ? (cus || 'Otro') : sel, v: v };
+      return { l: sel === ETQ_P ? (cus || 'Otro') : sel, v: v };
     }).filter(function (x) { return x.v; });
   }
   function abrirContacto(it) {
@@ -1824,7 +1852,6 @@
       if (del) { var row = del.closest('.mrow'), l2 = row.closest('.mlist'); if (l2.querySelectorAll('.mrow').length > 1) row.remove(); else row.querySelector('.mval').value = ''; }
     };
     frm.onchange = function (e) {
-      if (e.target.classList.contains('mlab')) { var c = e.target.parentNode.querySelector('.mcus'); c.hidden = e.target.value !== 'Personalizado'; if (!c.hidden) c.focus(); }
       if (e.target.classList.contains('gsel')) { var g = frm.querySelector('.gnew'); g.hidden = e.target.value !== '__p'; if (!g.hidden) g.focus(); }
       if (e.target.classList.contains('ssel')) frm.querySelector('.sfecha').hidden = e.target.value !== 'fecha';
     };
@@ -2170,7 +2197,7 @@
   /* ================= cambio 5: desplegables con «Personalizado» y Gestionar ================= */
   var KIND_DE = { tels: 'tel', ttels: 'tel', emails: 'mail', temails: 'mail', dirs: 'dir', tdirs: 'dir' };
   function camposDe(d, kind) { var t = d.trabajo || {}; return kind === 'tel' ? (d.tels || []).concat(t.tels || []) : kind === 'mail' ? (d.emails || []).concat(t.emails || []) : (d.dirs || []).concat(t.dirs || []); }
-  function etiquetasPropias(kind) { var c = {}; privados('contacto').forEach(function (k) { camposDe(k.d, kind).forEach(function (f) { if (f && f.l && ETQ.indexOf(f.l) < 0) c[f.l] = (c[f.l] || 0) + 1; }); }); return c; }
+  function etiquetasPropias(kind) { var c = {}; etqPref(kind).forEach(function (l) { if (ETQ.indexOf(l) < 0) c[l] = 0; }); privados('contacto').forEach(function (k) { camposDe(k.d, kind).forEach(function (f) { if (f && f.l && ETQ.indexOf(f.l) < 0) c[f.l] = (c[f.l] || 0) + 1; }); }); return c; }
   function gruposUsados() { var c = {}; privados('contacto').forEach(function (k) { gruposDe(k.d).forEach(function (g) { c[g] = (c[g] || 0) + 1; }); }); return c; }
   function itemsEditables() { return Object.keys(D).map(item).filter(function (it) { return it && it.d.k === 'item' && !it.d.papelera && (!it.sh || aceptado(it.sh)); }); }
   function catsPropias() { var c = {}; itemsEditables().forEach(function (i) { var x = i.d.cat; if (x && CATS.indexOf(x) < 0) c[x] = (c[x] || 0) + 1; }); return c; }
@@ -2191,6 +2218,7 @@
   };
   async function renombrarEn(tipo, viejo, nuevo) {
     var n = 0;
+    if (tipo === 'tel' || tipo === 'mail' || tipo === 'dir') { var le = etqPref(tipo), ie = le.indexOf(viejo); if (ie >= 0) { if (nuevo && le.indexOf(nuevo) < 0 && ETQ.indexOf(nuevo) < 0) le[ie] = nuevo; else le.splice(ie, 1); await etqGuardar(tipo, le); } }
     if (tipo === 'cat') {
       var its = itemsEditables().filter(function (i) { return i.d.cat === viejo; });
       for (var i = 0; i < its.length; i++) { await putObj(ME, its[i].id, Object.assign({}, its[i].d, { cat: nuevo || 'Otros' }), its[i].rec.share); n++; }
