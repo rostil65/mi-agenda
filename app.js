@@ -289,7 +289,16 @@
       return '<div class="item wrap"><span class="tx"><b>' + esc(t) + '</b><small>' + sub + '</small></span>' + sel + '<button class="btn sm pri" data-a="aceptar" data-id="' + x.sh.id + '">Aceptar</button><button class="btn sm" data-a="rechazar" data-id="' + x.sh.id + '">Rechazar</button></div>';
     }).join('') + '</div>';
   }
+  /* cambio 24: Inicio en dos zonas (A: lo de siempre · B: Tu información + Favoritos / ficha) */
   V.inicio = function () {
+    var pc = esPC(), A = inicioA();
+    if (S.iB === 'ficha' && !(S.iSel && item(S.iSel) && !item(S.iSel).d.papelera)) S.iB = 'fav';
+    var B = S.iB === 'ficha' ? fichaHTML(item(S.iSel)) : S.iB === 'yo' ? yoFichaHTML() : '<h3 class="cfh">FAVORITOS</h3>' + favoritosHTML();
+    if (pc) return '<div class="cz ini"><div class="cza"><div class="izl" id="izl">' + A + '</div></div><div class="czb">' + yoFranjaHTML() + B + '</div></div>';
+    if (S.iB === 'ficha' || S.iB === 'yo') return '<div class="czm"><div class="czb"><button class="cback" data-a="cCerrar" aria-label="Volver a Inicio">←</button>' + B + '</div></div>';
+    return '<div class="imov">' + yoFranjaHTML() + '<div class="cfavm">' + privados('contacto').filter(function (k) { return k.d.fav && porRama(k.d); }).sort(function (a, b) { return nombreC(a.d).localeCompare(nombreC(b.d)); }).map(function (k) { return '<button class="cfavb" data-a="cSel" data-id="' + k.id + '">' + cCir(k.d, 'lg') + '<span>' + esc(k.d.nombre || nombreC(k.d)) + '</span></button>'; }).join('') + '</div><div class="izl" id="izl">' + A + '</div></div>';
+  };
+  function inicioA() {
     var h = avisoLaborales() + bandeja();
     /* 19.1d: tarjetas marcadas «Ver en Inicio» */
     var fij = []; ['notas', 'tareas', 'compras'].forEach(function (m) { vivos(BLOC[m].k).filter(function (c) { return c.d.inicio; }).sort(porOrden).forEach(function (c) { fij.push(tarjetaHTML(m, c)); }); });
@@ -304,7 +313,7 @@
     var t = privados('tarea').filter(function (x) { return !x.d.hecho && tareaVisible(x); }).sort(porVence).slice(0, 5);
     h += (t.length ? t.map(itemTarea).join('') : '<div class="empty">Sin tareas pendientes.</div>') + '</div>';
     return h;
-  };
+  }
   V.calendario = function () {
     var pc = esPC(), vista = pc ? (dev.calVista || 'mes') : 'mes', sel = parseYmd(S.sel), titulo, h = '';
     if (vista === 'mes') { var m0 = S.month; titulo = MESES[m0.getMonth()][0].toUpperCase() + MESES[m0.getMonth()].slice(1) + ' ' + m0.getFullYear(); }
@@ -385,7 +394,7 @@
     dias.forEach(function (d) { d.style.height = ''; });
     var z = parseFloat(getComputedStyle(document.body).zoom) || 1, filas = Math.ceil(dias.length / 7);
     var rg = g.getBoundingClientRect(), r0 = dias[0].getBoundingClientRect();
-    var arriba = r0.top + window.scrollY;                       /* desde lo alto de la página hasta la primera fila */
+    var arriba = r0.top + window.scrollY + ($('#cuerpo') ? $('#cuerpo').scrollTop : 0);                       /* desde lo alto de la página hasta la primera fila */
     var libre = window.innerHeight - arriba - 28 - 2 * (filas - 1);
     var alto = Math.min(r0.height, Math.max(44, libre / filas));
     dias.forEach(function (d) { d.style.height = (alto / z) + 'px'; });
@@ -1166,9 +1175,10 @@
       return '<a href="#' + m[0] + '" class="' + (on ? 'on' : '') + '"' + (mov ? (pcNav ? ' data-drag="menu" draggable="true" data-id="' + m[0] + '"' : '') + ' data-menulp="' + m[0] + '"' : '') + '>' + svg(m[0]) + '<span>' + m[1] + '</span>' + (n ? '<i class="nb">' + n + '</i>' : '') + '</a>';
     }).join('') + '<div class="reloj-nav" data-a="irHoy" role="button" tabindex="0" aria-label="Ir a hoy">' + relojHTML() + '</div>';
     tick();
-    var czs = $('#czl') ? $('#czl').scrollTop : 0;
+    var czs = $('#czl') ? $('#czl').scrollTop : 0, izs = $('#izl') ? $('#izl').scrollTop : 0;
+    document.body.classList.toggle('zonas', !S.q && (S.view === 'contactos' || S.view === 'inicio'));
     $('#main').innerHTML = S.q ? buscar(S.q) : V[S.view]();
-    if ($('#czl')) $('#czl').scrollTop = czs; hookCForm();
+    if ($('#czl')) $('#czl').scrollTop = czs; if ($('#izl')) $('#izl').scrollTop = izs; hookCForm();
     var conLat = S.view === 'calendario' && !S.q; document.body.classList.toggle('conlateral', conLat);
     document.body.classList.toggle('conbloc', !S.q && ['notas', 'tareas', 'compras'].indexOf(S.view) >= 0 && !(S.view === 'compras' && S.lista)); quitarZoom();
     $('#lateral').innerHTML = conLat ? lateralHTML() : '';
@@ -2951,15 +2961,15 @@
       if (u) { s.sec = u.d.sec; s.sub = u.id; s.pag = p.id; } else { s.sec = '_comp'; s.sub = '_comp'; s.pag = p.id; }
       if (!esPC()) setNivel(mod, 3); saveDev(); S.q = ''; $('#q').value = ''; location.hash = mod; render();
     },
-    cSel: function (d) { if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; S.cSel = d.id; S.cB = 'ficha'; S.cForm = null; render(); if (!esPC()) window.scrollTo(0, 0); },
+    cSel: function (d) { if (S.view === 'inicio') { S.iSel = d.id; S.iB = 'ficha'; render(); return; } if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; S.cSel = d.id; S.cB = 'ficha'; S.cForm = null; render(); if (!esPC()) window.scrollTo(0, 0); },
     cFav: async function (d) { var it = item(d.id); if (!it) return; await putObj(ME, it.id, Object.assign({}, it.d, { fav: !it.d.fav }), ''); commit(); render(); toast(it.d.fav ? 'Quitado de favoritos' : 'Añadido a favoritos'); },
-    cEditar: function (d) { S.cForm = cFormEstado(d.id); S.cB = 'form'; render(); },
-    cCerrar: function () { if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; var eraYo = S.cB === 'form' && S.cForm && S.cForm.yo; S.cForm = null; if (eraYo) { S.cB = 'yo'; render(); return; } S.cB = S.cB === 'form' && S.cSel && item(S.cSel) && esPC() ? 'ficha' : 'fav'; if (!esPC()) S.cB = 'fav'; render(); },
+    cEditar: function (d) { S.cForm = cFormEstado(d.id); S.cB = 'form'; if (S.view === 'inicio') { location.hash = 'contactos'; return; } render(); },
+    cCerrar: function () { if (S.view === 'inicio') { S.iB = 'fav'; render(); return; } if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; var eraYo = S.cB === 'form' && S.cForm && S.cForm.yo; S.cForm = null; if (eraYo) { S.cB = 'yo'; render(); return; } S.cB = S.cB === 'form' && S.cSel && item(S.cSel) && esPC() ? 'ficha' : 'fav'; if (!esPC()) S.cB = 'fav'; render(); },
     cRama: function (d) { var b = cBuscaSel(); b[d.v] = !b[d.v]; if (!b.p && !b.t) b[d.v === 'p' ? 't' : 'p'] = true; render(); var q = $('#cq'); if (q && b.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } },
     cOrden: function () { return cElegirOrden(); },
     cFiltroQuitar: function (d) { var b = cBuscaSel(); b.g = d.v ? b.g.filter(function (g) { return g !== d.v; }) : []; render(); },
-    cYo: function () { if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; S.cForm = null; S.cB = 'yo'; render(); if (!esPC()) window.scrollTo(0, 0); },
-    cYoEditar: function () { var it = yoItem(); S.cForm = cFormEstado(it ? it.id : null, true); S.cB = 'form'; render(); },
+    cYo: function () { if (S.view === 'inicio') { S.iB = 'yo'; render(); return; } if (S.cB === 'form' && S.cForm && !confirm('¿Salir sin guardar los cambios del contacto?')) return; S.cForm = null; S.cB = 'yo'; render(); if (!esPC()) window.scrollTo(0, 0); },
+    cYoEditar: function () { var it = yoItem(); S.cForm = cFormEstado(it ? it.id : null, true); S.cB = 'form'; if (S.view === 'inicio') { location.hash = 'contactos'; return; } render(); },
     cYoLock: async function (d) { var it = yoItem(); if (!it) return; var c = Object.assign({}, it.d.comp || {}); if (c[d.k]) delete c[d.k]; else c[d.k] = true; await putObj(ME, it.id, Object.assign({}, it.d, { comp: c }), ''); commit(); render(); },
     cYoCompartir: function () { return yoCompartir(); },
     gesColor: async function (d) {
@@ -3195,7 +3205,7 @@
   document.addEventListener('input', function (e) { if (e.target.id === 'itL') { var tt = $('#itT'); if (tt && !tt.value.trim()) tt.value = nombreDeEnlace(e.target.value); } });
   document.addEventListener('change', function (e) { if (e.target.id === 'plazoSel') setPref({ plazoPapelera: +e.target.value }).then(function () { render(); toast('Plazo de la papelera: ' + plazoTxt(+e.target.value)); }); });
   $('#q').addEventListener('input', function (e) { S.q = e.target.value.trim(); render(); });
-  window.addEventListener('hashchange', function () { S.view = location.hash.slice(1) || 'inicio'; S.q = ''; $('#q').value = ''; if (S.view !== 'compras') S.lista = null; if (S.view !== 'mensajes') S.chat = null; if (S.view !== 'calendario' && S.view !== 'calendarios') S.verPasados = false; if (S.view !== 'calendarios') S.calSel = {}; render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', function () { S.view = location.hash.slice(1) || 'inicio'; S.q = ''; $('#q').value = ''; if (S.view !== 'compras') S.lista = null; if (S.view !== 'mensajes') S.chat = null; if (S.view !== 'calendario' && S.view !== 'calendarios') S.verPasados = false; if (S.view !== 'calendarios') S.calSel = {}; render(); window.scrollTo(0, 0); $('#cuerpo').scrollTop = 0; });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { doSync(); revisarAvisos(); } });
 
   /* ================= arranque ================= */
