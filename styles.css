@@ -610,3 +610,38 @@ body.rP.rT .fabin{background:linear-gradient(90deg,#F97316 50%,#1D4ED8 50%);colo
 }
 /* cambio 25: el nombre personalizado se escribe en el sitio del selector */
 .mrow .mcus{grid-column:1;grid-row:1;min-width:0;border:2px solid #F97316!important;outline:none;border-radius:10px;padding:0 10px;min-height:44px;font-size:15px;background:var(--field,#fff);color:var(--ink)}
+/* cambio 26: candados dibujados, estrella grande, juntar contactos, papelera de contactos, móvil */
+.clk{width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:0;cursor:pointer;flex:0 0 auto;background:#374151;color:#D1D5DB;padding:0;opacity:1!important}
+.clk.on{background:#16A34A;color:#fff}
+.clk.fijo{width:32px;height:32px;cursor:default;vertical-align:middle}.clk.fijo svg{width:18px;height:18px}
+.clk:focus-visible{outline:3px solid #F97316;outline-offset:2px}
+.ctools{align-items:center}.ctools .sp{flex:1}
+.cico.cfavbig{font-size:40px;width:56px;height:56px;line-height:1;color:var(--ink)}
+.cico.cfavbig.on{color:#FACC15}
+.cico svg{vertical-align:middle}
+.jbtn.on{border:2px solid #DC2626!important;color:#F87171!important;background:rgba(220,38,38,.12)!important}
+.cit{position:relative}
+.cit.jsel{background:rgba(220,38,38,.16)}
+.jmk{margin-left:auto;width:28px;height:28px;border-radius:7px;border:2px solid #6B7280;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:#fff}
+.jmk.on{background:#DC2626;border-color:#DC2626}
+.jbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:rgba(220,38,38,.14);border-bottom:2px solid #DC2626;color:#F87171;font-weight:700;font-size:14px;flex-wrap:wrap}
+.jbar span{flex:1;min-width:0}
+.jnew{display:flex;gap:8px;margin:6px 0 4px 32px}.jnew input{flex:1;min-width:0}
+.crd.pap{border-color:#6B7280;color:var(--ink);font-size:16px;font-weight:400}
+.crd.pap.on{background:#6B7280;color:#fff}
+.cpaph{display:flex;align-items:center;gap:10px;margin:12px 14px 6px;padding:10px 12px;border-radius:14px;background:var(--soft);border:1px solid var(--line)}
+.cpaph .tx{flex:1}.cpaph b{display:block;font-size:18px}.cpaph small{color:var(--muted)}
+.cpapi{display:flex;align-items:center;gap:12px;width:100%;padding:9px 16px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.cpapi.on{background:var(--soft)}.cpapi b{display:block}.cpapi small{color:var(--muted);font-size:12.5px}
+.cpapb{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+.btn.ok{border-color:#16A34A;color:#16A34A}
+/* móvil y tableta: nada más ancho que la pantalla; la franja y los favoritos se mueven con la lista */
+@media (max-width:899px){
+ html,body{max-width:100%;overflow-x:hidden}
+ body.zonas main,body.zonas .cuerpo,body.zonas .cza{max-width:100%;min-width:0;overflow-x:hidden}
+ body.zonas .csbox{min-width:0}
+ body.zonas .crd{width:36px;height:36px;font-size:15px}
+ body.zonas .czl .cyo{margin:8px 10px 4px}
+ body.zonas .czl .cfavm{max-width:100%}
+ .cyob b{white-space:normal}
+}
