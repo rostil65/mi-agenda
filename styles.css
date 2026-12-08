@@ -645,3 +645,10 @@ body.rP.rT .fabin{background:linear-gradient(90deg,#F97316 50%,#1D4ED8 50%);colo
  body.zonas .czl .cfavm{max-width:100%}
  .cyob b{white-space:normal}
 }
+/* cambio 27: botón G (Google) */
+.gbtn{width:34px;height:34px;border-radius:50%;border:2px solid #6B7280;background:#374151;color:#9CA3AF;font-weight:900;font-size:15px;cursor:pointer;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;padding:0;text-decoration:line-through}
+.gbtn.on{background:#fff;color:#1A73E8;border-color:#1A73E8;text-decoration:none}
+.gbtn.vacio{visibility:hidden}
+.verbtns{display:inline-flex;align-items:center;gap:6px}
+.gok{color:#16A34A}.gko{color:#DC2626}.gul{margin:6px 0 0;padding-left:18px}
+.vg{width:34px;text-align:center;font-weight:900;color:#1A73E8;font-size:13px;flex:0 0 auto}

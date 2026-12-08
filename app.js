@@ -34,7 +34,7 @@
   function saveDev() { localStorage.setItem(DEV_KEY, JSON.stringify(dev)); }
   function save(rec) { rec.upd = Date.now(); db.records[rec.id] = rec; }
   function tomb(id) { if (db.records[id] && !db.records[id].del) db.records[id] = { id: id, del: true, upd: Date.now() }; delete D[id]; }
-  function commit(deep) { persist(); scheduleSync(deep); }
+  function commit(deep) { persist(); scheduleSync(deep); if (!S.gSyncing && typeof gProgramar === 'function') gProgramar(); }
   function recs(tipo) { return Object.values(db.records).filter(function (r) { return !r.del && r.tipo === tipo; }); }
   function U(id) { var r = db.records[id]; return r && !r.del && r.tipo === 'user' ? r : null; }
   function usuarios() { return recs('user').sort(function (a, b) { return a.nombre.localeCompare(b.nombre); }); }
@@ -66,6 +66,7 @@
     var key = actorKeyFor(actor, shareId);
     if (!key) throw new Error('Sin clave para guardar');
     var prev = db.records[id], by = prev && !prev.del && prev.by ? prev.by : actor.id; /* el autor es quien lo creó, no quien lo editó */
+    if (data && typeof data === 'object' && !Array.isArray(data)) data.mt = Date.now(); /* cambio 27: hora del último cambio (para «gana el más reciente») */
     var rec = { id: id, tipo: 'obj', owner: shareId ? '' : actor.id, by: by, share: shareId || '', box: await C.encJSON(key, data, id) };
     save(rec);
     if (actor === ME) D[id] = { data: data, rec: rec };
@@ -465,10 +466,10 @@
   V.calendarios = function () {
     var h = '<div class="btns"><button class="btn" data-a="ir" data-v="calendario">‹ Calendario</button><button class="btn pri" data-a="nuevoCal">Nuevo calendario</button></div><h2>Mis calendarios</h2><p class="muted">Elige en qué rama se ve cada calendario con sus botones de Personal y Trabajo (los dos encendidos: se ve en las dos). Toca un calendario para cambiarle el nombre o el color. Marca varios para moverlos, juntarlos, vaciarlos o borrarlos.</p>';
     var sel = S.calSel || (S.calSel = {}), selIds = calSelIds(), marcables = cals().filter(function (c) { return c.d.tipo !== 'cumple'; });
-    h += '<div class="calcab"><label class="f inline"><input type="checkbox" id="calTodos"' + (selIds.length && selIds.length === marcables.length ? ' checked' : '') + '>Seleccionar todos</label><span class="vercab"><span class="vp">Personal</span><span class="vt">Trabajo</span></span></div><div class="card list">';
+    h += '<div class="calcab"><label class="f inline"><input type="checkbox" id="calTodos"' + (selIds.length && selIds.length === marcables.length ? ' checked' : '') + '>Seleccionar todos</label><span class="vercab"><span class="vp">Personal</span><span class="vt">Trabajo</span><span class="vg" title="Sincronizar con Google">G</span></span></div><div class="card list">';
     h += cals().map(function (c) {
       var n = eventosDeCal(c.id).length;
-      return '<div class="item">' + (c.d.tipo === 'cumple' ? '<span class="chkpad"></span>' : '<input type="checkbox" class="chk calchk" data-cid="' + c.id + '"' + (sel[c.id] ? ' checked' : '') + ' aria-label="Marcar ' + esc(c.d.nombre) + '">') + '<span class="dot" style="background:' + c.d.color + '"></span><span class="tx click" data-a="editar" data-id="' + c.id + '"><b>' + esc(c.d.nombre) + '</b><small>' + (c.d.tipo === 'cumple' ? 'Cumpleaños y santos de tus contactos' + (n ? ' · ' + n + ' eventos' : '') : n + ' eventos') + (/^auto-/.test(c.d.tipo || '') ? (((pref().autoOff || {})[c.d.tipo]) ? ' · sin actualización automática' : ' · se actualiza cada diciembre') : '') + '</small></span><span class="verbtns">' + [['p', 'Personal'], ['t', 'Trabajo']].map(function (b) { var on = verEn(c, b[0]); return '<button class="btn sm ver ' + b[0] + (on ? ' on' : '') + '" data-a="calVer" data-id="' + c.id + '" data-v="' + b[0] + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Ocultar ' : 'Mostrar ') + esc(c.d.nombre) + ' en ' + b[1] + '">' + (on ? 'Ocultar' : 'Mostrar') + '</button>'; }).join('') + '</span></div>';
+      return '<div class="item">' + (c.d.tipo === 'cumple' ? '<span class="chkpad"></span>' : '<input type="checkbox" class="chk calchk" data-cid="' + c.id + '"' + (sel[c.id] ? ' checked' : '') + ' aria-label="Marcar ' + esc(c.d.nombre) + '">') + '<span class="dot" style="background:' + c.d.color + '"></span><span class="tx click" data-a="editar" data-id="' + c.id + '"><b>' + esc(c.d.nombre) + '</b><small>' + (c.d.tipo === 'cumple' ? 'Cumpleaños y santos de tus contactos' + (n ? ' · ' + n + ' eventos' : '') : n + ' eventos') + (/^auto-/.test(c.d.tipo || '') ? (((pref().autoOff || {})[c.d.tipo]) ? ' · sin actualización automática' : ' · se actualiza cada diciembre') : '') + '</small></span><span class="verbtns">' + [['p', 'Personal'], ['t', 'Trabajo']].map(function (b) { var on = verEn(c, b[0]); return '<button class="btn sm ver ' + b[0] + (on ? ' on' : '') + '" data-a="calVer" data-id="' + c.id + '" data-v="' + b[0] + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Ocultar ' : 'Mostrar ') + esc(c.d.nombre) + ' en ' + b[1] + '">' + (on ? 'Ocultar' : 'Mostrar') + '</button>'; }).join('') + (c.d.tipo === 'cumple' || c.sh ? '<span class="gbtn vacio"></span>' : '<button class="gbtn' + (gCalOn(c) ? ' on' : '') + '" data-a="calG" data-id="' + c.id + '" aria-pressed="' + gCalOn(c) + '" title="' + (gCalOn(c) ? 'Se sincroniza con Google' : 'No sube a Google') + '" aria-label="' + (gCalOn(c) ? 'Dejar de sincronizar ' : 'Sincronizar con Google ') + esc(c.d.nombre) + '">G</button>') + '</span></div>';
     }).join('') + '</div>';
     if (selIds.length) h += '<div class="stickybar wrap"><span>' + selIds.length + ' marcado' + (selIds.length > 1 ? 's' : '') + '</span><div class="btns"><button class="btn sm" data-a="calMover">Mover a</button><button class="btn sm" data-a="calJuntar">Juntar</button><button class="btn sm" data-a="calVaciar">Vaciar todo</button><button class="btn sm del" data-a="calBorrar">Borrar</button></div></div>';
     var auto = pref().festivosAuto, y = today.getFullYear(), offs = Object.keys(pref().autoOff || {}).filter(function (k) { return (pref().autoOff || {})[k]; });
@@ -1515,8 +1516,8 @@
   }
   function fichaHTML(k) {
     var d = k.d, t = d.trabajo || {}, ts = telsDe(d), ms = mailsDe(d), sa = santoDeDatos ? santoDeDatos(d) : null;
-    var sub = [gruposDe(d).join(', '), t.cargo, t.empresa].filter(Boolean).join(' · ');
-    var h = '<div class="cficha"><div class="ctools"><button class="cico cfavbig' + (d.fav ? ' on' : '') + '" data-a="cFav" data-id="' + k.id + '" aria-label="' + (d.fav ? 'Quitar de favoritos' : 'Añadir a favoritos') + '" aria-pressed="' + !!d.fav + '">' + (d.fav ? '★' : '☆') + '</button><span class="sp"></span><button class="cico" data-a="cCompartir" data-id="' + k.id + '" aria-label="Compartir .vcf" title="Compartir .vcf">' + ICO_SHARE + '</button><button class="cico" data-a="cEditar" data-id="' + k.id + '" aria-label="Editar">✎</button><button class="cico" data-a="borrar" data-id="' + k.id + '" aria-label="Borrar">🗑</button>' + (esPC() ? '<button class="cico" data-a="cCerrar" aria-label="Cerrar">✕</button>' : '') + '</div>' +
+    var sub = [gruposDe(d).join(', '), t.cargo, t.empresa, d.gid && gConOn(d) ? 'sincronizado con Google' : ''].filter(Boolean).join(' · ');
+    var h = '<div class="cficha"><div class="ctools"><button class="cico cfavbig' + (d.fav ? ' on' : '') + '" data-a="cFav" data-id="' + k.id + '" aria-label="' + (d.fav ? 'Quitar de favoritos' : 'Añadir a favoritos') + '" aria-pressed="' + !!d.fav + '">' + (d.fav ? '★' : '☆') + '</button><span class="sp"></span>' + (d.rama !== 'trabajo' ? '<button class="gbtn' + (gConOn(d) ? ' on' : '') + '" data-a="cG" data-id="' + k.id + '" aria-pressed="' + gConOn(d) + '" title="' + (gConOn(d) ? 'Se sincroniza con Google' : 'No sube a Google') + '" aria-label="' + (gConOn(d) ? 'Dejar de sincronizar con Google' : 'Sincronizar con Google') + '">G</button>' : '') + '<button class="cico" data-a="cCompartir" data-id="' + k.id + '" aria-label="Compartir .vcf" title="Compartir .vcf">' + ICO_SHARE + '</button><button class="cico" data-a="cEditar" data-id="' + k.id + '" aria-label="Editar">✎</button><button class="cico" data-a="borrar" data-id="' + k.id + '" aria-label="Borrar">🗑</button>' + (esPC() ? '<button class="cico" data-a="cCerrar" aria-label="Cerrar">✕</button>' : '') + '</div>' +
       cCir(d, 'xxl') + '<h2>' + esc(nombreC(d)) + (d.google ? ' <span class="tag">Google</span>' : '') + '</h2>' + (sub ? '<div class="csub">' + esc(sub) + '</div>' : '');
     var acts = [];
     if (ts.length) acts.push(['tel', '✆', 'Llamar', 'g'], ['wa', '◔', 'WhatsApp', ''], ['sms', '✉', 'SMS', '']);
@@ -2234,10 +2235,12 @@
     if (cambio) commit();
     migrarBlocs().catch(function (e) { console.log('bloc', e); });
     var p = pref(), y = today.getFullYear();
-    var gConf = (p.gContactos || Object.keys(p.gmap || {}).some(function (k) { return p.gmap[k] && p.gmap[k] !== 'no'; })) && gClientId();
-    if (gConf && !gOcupado && (!p.gLast || Date.now() - p.gLast > 30 * 60000)) {
+    /* cambio 27: al abrir la agenda se sincroniza con Google; si el permiso caducó, se renueva sin preguntar (una vez por sesión) */
+    if (gActivo() && !gOcupado && !S.gAbierto) {
+      S.gAbierto = true;
       if (gValido()) setTimeout(function () { gSync(false); }, 2000);
-      else if (gTok() && dev.recordado && dev.recordado[ME.id] && !sessionStorage.getItem('miagenda.gSilent') && (!p.gLast || Date.now() - p.gLast > 6 * 3600000)) { sessionStorage.setItem('miagenda.gSilent', '1'); setTimeout(function () { gLogin(true); }, 2500); }
+      else if (dev.recordado && dev.recordado[ME.id] && !sessionStorage.getItem('miagenda.gSilent')) { sessionStorage.setItem('miagenda.gSilent', '1'); setTimeout(function () { gLogin(true); }, 2500); }
+      else S.gReconectar = true;
     }
     if (p.festivosAuto && today.getMonth() === 11 && (p.festivosYear || 0) < y + 1 && !S.festEnCurso) {
       S.festEnCurso = true;
@@ -2382,11 +2385,11 @@
   function calSelIds() { return Object.keys(S.calSel || {}).filter(function (id) { var c = item(id); return c && !c.d.papelera; }); }
 
   /* ================= cambio 7: sincronización con Google (de Google hacia la agenda) ================= */
-  var GSCOPES = 'openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/contacts.readonly';
+  var GSCOPES = 'openid email https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/contacts'; /* cambio 27: lectura y escritura */
   function gClientId() { return window.MIAGENDA_GOOGLE_CLIENT_ID || dev.gClientId || ''; }
   function gTokDe(uid) { try { return JSON.parse(localStorage.getItem('miagenda.gtok.' + uid)) || null; } catch (e) { return null; } }
   function gTok() { return ME ? gTokDe(ME.id) : null; }
-  function gValido() { var t = gTok(); return !!(t && t.access && Date.now() < t.exp); }
+  function gValido() { var t = gTok(); return !!(t && t.access && Date.now() < t.exp && t.sc === 2); }
   function gLogin(silent) {
     if (!gClientId()) { alert('Falta el ID de cliente de Google (ver guía).'); return; }
     var st = 'g' + C.rid(14), t = gTok();
@@ -2404,7 +2407,7 @@
     if (!saved || saved.s !== q.get('state')) return { error: 'La respuesta de Google no coincide.' };
     if (q.get('error')) return { error: q.get('error'), silent: saved.silent, uid: saved.uid };
     var prev = gTokDe(saved.uid) || {};
-    localStorage.setItem('miagenda.gtok.' + saved.uid, JSON.stringify({ access: q.get('access_token'), exp: Date.now() + ((+q.get('expires_in') || 3600) - 60) * 1000, hint: prev.hint || '' }));
+    localStorage.setItem('miagenda.gtok.' + saved.uid, JSON.stringify({ access: q.get('access_token'), exp: Date.now() + ((+q.get('expires_in') || 3600) - 60) * 1000, hint: prev.hint || '', sc: /auth\/calendar( |$)/.test(q.get('scope') || '') || !q.get('scope') ? 2 : 1 }));
     return { ok: true, uid: saved.uid };
   }
   async function gApi(url) {
@@ -2470,61 +2473,247 @@
     nd.gsnap = { tels: g.tels, emails: g.emails, dirs: g.dirs, trabajo: { tels: g.trabajo.tels, emails: g.trabajo.emails, dirs: g.trabajo.dirs } };
     return nd;
   }
-  var gOcupado = false;
-  async function gSync(manual) {
-    if (!ME || gOcupado) return null;
-    if (!gValido()) { if (manual) gLogin(false); return null; }
-    gOcupado = true;
-    var p = pref(), R = { ev: 0, evDel: 0, con: 0, conNew: 0, conDel: 0, pas: 0, dup: 0, imp: 0, sust: 0, ya: 0 };
-    try {
-      var gmap = Object.assign({}, p.gmap || {}), ign = (p.gIgnorar || []).slice();
-      var gids = Object.keys(gmap);
-      for (var i = 0; i < gids.length; i++) {
-        var gid = gids[i], dest = gmap[gid];
-        if (!dest || dest === 'no') continue;
-        if (dest === '__nuevo' || !item(dest) || item(dest).d.papelera) { dest = await putObj(ME, null, { k: 'cal', nombre: ((p.gnombres || {})[gid] || 'Google'), color: ((p.gcolores || {})[gid] || '#0369A1'), rama: 'ambas', activo: true, tipo: 'importado' }, ''); gmap[gid] = dest; }
-        var evs = await gEventos(gid), byG = {};
-        privados('evento').filter(function (e) { return e.d.gcal === gid; }).forEach(function (e) { byG[e.d.gev] = e; });
-        var nuevos = [];
-        for (var j = 0; j < evs.length; j++) {
-          var ev = evs[j], x = byG[ev.gev];
-          if (x) { delete byG[ev.gev]; var nd = Object.assign({}, x.d, ev, { cal: x.d.cal, aviso: x.d.aviso }); if (JSON.stringify(nd) !== JSON.stringify(x.d)) { await putObj(ME, x.id, nd, ''); R.ev++; } }
-          else if (ign.indexOf(ev.gev) < 0) nuevos.push(ev);
-        }
-        if (nuevos.length) await procesarEventos(nuevos, dest, R, { onBorrar: function (e) { ign.push(e.gev); } });
-        var quitados = Object.values(byG);
-        if (quitados.length) { await aPapelera(quitados, 'borrado en Google'); R.evDel += quitados.length; }
-      }
-      if (p.gContactos) {
-        var gc = await gContactos(), locales = privados('contacto'), porGid = {};
-        locales.forEach(function (k) { if (k.d.gid) porGid[k.d.gid] = k; });
-        for (var c = 0; c < gc.length; c++) {
-          var g = gc[c], loc = porGid[g.gid];
-          if (loc) delete porGid[g.gid]; else { loc = contactoCoincide(g); if (loc && loc.d.gid) loc = null; }
-          if (loc) { var nd2 = aplicarGoogle(loc.d, g); if (JSON.stringify(nd2) !== JSON.stringify(loc.d)) { await putObj(ME, loc.id, nd2, ''); R.con++; } }
-          else { g.gsnap = { tels: g.tels, emails: g.emails, dirs: g.dirs, trabajo: { tels: g.trabajo.tels, emails: g.trabajo.emails, dirs: g.trabajo.dirs } }; await putObj(ME, null, g, ''); R.conNew++; }
-        }
-        var borrados = Object.values(porGid).filter(function (k) { return k.d.google; });
-        if (borrados.length) { await aPapelera(borrados, 'borrado en Google'); R.conDel = borrados.length; }
-      }
-      await setPref({ gmap: gmap, gIgnorar: ign.slice(-2000), gLast: Date.now() });
-    } catch (e) {
-      if (e.message === 'auth') { toast('Google: hay que volver a conectar'); if (manual) { gOcupado = false; gLogin(false); return null; } }
-      else toast('Google: ' + e.message);
+  /* ================= cambio 27: Google en los dos sentidos (calendarios por nombre + contactos de la rama Personal) ================= */
+  var gOcupado = false, gTimer = null, gPend = false;
+  var G_TZ = 'Europe/Madrid', G_REP = { anual: 'YEARLY', mensual: 'MONTHLY', semanal: 'WEEKLY', diario: 'DAILY' };
+  /* calendario: ¿se sincroniza? (botón G). Por defecto sí, salvo Cumpleaños, festivos automáticos y los que no se ven en Personal */
+  function gCalOn(c) { if (!c || c.sh || c.d.tipo === 'cumple') return false; if (c.d.g !== undefined) return !!c.d.g; return !/^auto-/.test(c.d.tipo || '') && (c.d.verP !== undefined ? !!c.d.verP : c.d.rama !== 'trabajo' && c.d.activo !== false); }
+  /* contacto: ¿se sincroniza? Solo rama Personal (o ambas) y con la G encendida */
+  function gConOn(d) { return d && d.k === 'contacto' && d.rama !== 'trabajo' && !d.gOff; }
+  function gActivo() { var p = pref(); return !!(gTok() && gClientId() && p.gDos !== false); }
+  function gHashEv(d) { return JSON.stringify([d.titulo || '', d.fecha || '', d.hora || '', d.repetir || 'no', d.hasta || '', d.lugar || '', d.notas || '', d.aviso || '']); }
+  function gHashCon(d) { var t = d.trabajo || {}, f = function (a) { return (a || []).map(function (x) { return (x.l || '') + '=' + x.v; }).join('|'); }; return JSON.stringify([d.nombre || '', d.apellidos || '', f(d.tels), f(d.emails), f(d.dirs), d.cumple || '', t.empresa || '', t.cargo || '', f(t.tels), f(t.emails), f(t.dirs), d.notas || '', gruposDe(d).slice().sort().join('|')]); }
+  async function gReq(method, url, body) {
+    var t = gTok(); if (!t || !t.access) throw new Error('auth');
+    var r = await fetch(url, { method: method, headers: Object.assign({ Authorization: 'Bearer ' + t.access }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401 || (r.status === 403 && /insufficient|scope/i.test(await r.clone().text()))) { var x = gTok(); if (x) { x.access = ''; localStorage.setItem('miagenda.gtok.' + ME.id, JSON.stringify(x)); } throw new Error('auth'); }
+    if (r.status === 404 || r.status === 410) { var e404 = new Error('nf'); e404.code = r.status; throw e404; }
+    if (!r.ok) throw new Error('Google respondió ' + r.status);
+    return r.status === 204 ? {} : r.json().catch(function () { return {}; });
+  }
+  function sumaDia(f, n) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + (n || 1)); return ymd(d); }
+  function evAGoogle(d) {
+    var b = { summary: d.titulo || '(sin título)', location: d.lugar || '', description: d.notas || '' };
+    if (d.hora) {
+      var ini = new Date(d.fecha + 'T' + d.hora + ':00'), fin = new Date(ini.getTime() + 3600000);
+      b.start = { dateTime: d.fecha + 'T' + d.hora + ':00', timeZone: G_TZ }; b.end = { dateTime: ymd(fin) + 'T' + pad(fin.getHours()) + ':' + pad(fin.getMinutes()) + ':00', timeZone: G_TZ };
+    } else { b.start = { date: d.fecha }; b.end = { date: sumaDia(d.fecha) }; }
+    b.recurrence = G_REP[d.repetir] ? ['RRULE:FREQ=' + G_REP[d.repetir] + (d.hasta ? ';UNTIL=' + d.hasta.replace(/-/g, '') + 'T235959Z' : '')] : [];
+    b.reminders = d.aviso !== '' && d.aviso !== undefined ? { useDefault: false, overrides: [{ method: 'popup', minutes: +d.aviso }] } : { useDefault: true };
+    return b;
+  }
+  function evDeGoogle(e) {
+    var dt = e.start.dateTime ? new Date(e.start.dateTime) : null, f = e.start.date || (dt ? ymd(dt) : ''), h = dt ? pad(dt.getHours()) + ':' + pad(dt.getMinutes()) : '';
+    var rr = (e.recurrence || []).filter(function (x) { return /^RRULE/.test(x); })[0] || '', until = /UNTIL=(\d{8})/.exec(rr);
+    var rep = /YEARLY/.test(rr) ? 'anual' : /MONTHLY/.test(rr) ? 'mensual' : /WEEKLY/.test(rr) ? 'semanal' : /DAILY/.test(rr) ? 'diario' : 'no';
+    var ov = e.reminders && !e.reminders.useDefault && (e.reminders.overrides || [])[0];
+    return { titulo: e.summary || '(sin título)', fecha: f, hora: h, repetir: rep, hasta: until ? until[1].slice(0, 4) + '-' + until[1].slice(4, 6) + '-' + until[1].slice(6, 8) : '', lugar: e.location || '', notas: String(e.description || '').slice(0, 2000), aviso: ov ? String(ov.minutes) : '' };
+  }
+  async function gListaEventos(gcal, desde) {
+    var out = [], tok = '';
+    do {
+      var j = await gReq('GET', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(gcal) + '/events?maxResults=2500&singleEvents=false&timeMin=' + encodeURIComponent(desde + 'T00:00:00Z') + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''));
+      (j.items || []).forEach(function (e) { if (e.status !== 'cancelled' && e.start && !e.recurringEventId) out.push(e); });
+      tok = j.nextPageToken;
+    } while (tok);
+    return out;
+  }
+  /* --- calendarios --- */
+  async function gSyncCalendarios(R) {
+    var p = pref(), lista = [], tok = '';
+    do { var j = await gReq('GET', 'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250' + (tok ? '&pageToken=' + encodeURIComponent(tok) : '')); lista = lista.concat(j.items || []); tok = j.nextPageToken; } while (tok);
+    var propios = lista.filter(function (g) { return g.accessRole === 'owner' && !g.deleted; });
+    var porId = {}; propios.forEach(function (g) { porId[g.id] = g; });
+    var nombreG = function (g) { return g.summaryOverride || g.summary || g.id; };
+    /* migración: lo que antes estaba enlazado a mano (gmap) queda enlazado */
+    if (p.gmap && !p.gMigr) { Object.keys(p.gmap).forEach(function (gid) { var c = item(p.gmap[gid]); if (c && !c.d.gcal && porId[gid]) c.d.gcal = gid; }); await setPref({ gMigr: true }); }
+    var usados = {};
+    var lc = cals().filter(function (c) { return !c.sh && c.d.tipo !== 'cumple'; });
+    for (var i = 0; i < lc.length; i++) {
+      var c = lc[i], g = c.d.gcal && porId[c.d.gcal];
+      if (!g) g = propios.filter(function (x) { return !usados[x.id] && norm(nombreG(x)) === norm(c.d.nombre); })[0];
+      if (g) usados[g.id] = true;
+      if (!gCalOn(c)) continue;
+      if (!g) { g = await gReq('POST', 'https://www.googleapis.com/calendar/v3/calendars', { summary: c.d.nombre, timeZone: G_TZ }); usados[g.id] = true; R.calNew++; }
+      if (c.d.gcal !== g.id) { await putObj(ME, c.id, Object.assign({}, c.d, { gcal: g.id }), ''); }
     }
-    gOcupado = false;
+    /* calendarios de Google que la agenda no tiene: se crean en la agenda (rama Personal) */
+    for (var k = 0; k < propios.length; k++) {
+      var gg = propios[k]; if (usados[gg.id] || (p.gCalIgn || []).indexOf(gg.id) >= 0) continue;
+      await putObj(ME, null, { k: 'cal', nombre: nombreG(gg), color: gg.backgroundColor || '#0369A1', rama: 'personal', verP: true, verT: false, activo: true, tipo: 'normal', g: true, gcal: gg.id }, ''); R.calNew++;
+    }
+    var hoy = new Date(); hoy.setFullYear(hoy.getFullYear() - 1); var desde = ymd(hoy);
+    var activos = cals().filter(function (c) { return gCalOn(c) && c.d.gcal; });
+    for (var a = 0; a < activos.length; a++) await gSyncEventos(activos[a], desde, R);
+    /* borrados en la agenda: se borran en Google */
+    var bor = enPapelera().filter(function (it) { return it.d.k === 'evento' && it.d.gev && it.d.gcal; });
+    for (var b = 0; b < bor.length; b++) {
+      try { await gReq('DELETE', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(bor[b].d.gcal) + '/events/' + encodeURIComponent(bor[b].d.gev)); R.borG++; } catch (e) { if (e.message === 'auth') throw e; if (e.message !== 'nf') { R.err++; continue; } }
+      var nb = Object.assign({}, bor[b].d); delete nb.gev; delete nb.gcal; delete nb.gUpd; delete nb.gHash; await putObj(ME, bor[b].id, nb, '');
+    }
+  }
+  async function gSyncEventos(c, desde, R) {
+    var gcal = c.d.gcal, evs = await gListaEventos(gcal, desde), porG = {};
+    evs.forEach(function (e) { porG[e.id] = e; });
+    var loc = privados('evento').filter(function (e) { return e.d.cal === c.id; }), url = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(gcal) + '/events';
+    var sinG = loc.filter(function (e) { return !e.d.gev || e.d.gcal !== gcal; });
+    for (var i = 0; i < loc.length; i++) {
+      var it = loc[i], d = it.d;
+      try {
+        if (d.gev && d.gcal && d.gcal !== gcal) { /* se cambió de calendario en la agenda: se quita del calendario viejo de Google */
+          try { await gReq('DELETE', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(d.gcal) + '/events/' + encodeURIComponent(d.gev)); } catch (e) { if (e.message === 'auth') throw e; }
+          d = Object.assign({}, d); delete d.gev; delete d.gcal;
+        }
+        if (!d.gev) {
+          /* primera vez: si en Google ya hay una igual (título, día y hora), se enlazan */
+          var par = evs.filter(function (e) { var x = evDeGoogle(e); return !e._usado && norm(x.titulo) === norm(d.titulo || '') && x.fecha === d.fecha && x.hora === (d.hora || ''); })[0];
+          var g = par || await gReq('POST', url, evAGoogle(d)); if (par) par._usado = true; else R.subG++;
+          await putObj(ME, it.id, Object.assign({}, d, { gev: g.id, gcal: gcal, gUpd: g.updated || '', gHash: gHashEv(d) }), '');
+          continue;
+        }
+        var ge = porG[d.gev];
+        if (!ge) {
+          if (d.repetir === 'no' && d.fecha < desde) continue; /* muy antigua: Google no la devuelve, no es un borrado */
+          var nd0 = Object.assign({}, d); delete nd0.gev; delete nd0.gcal; delete nd0.gUpd; delete nd0.gHash;
+          await putObj(ME, it.id, nd0, ''); await aPapelera([item(it.id)], 'borrado en Google'); R.borL++; continue;
+        }
+        ge._usado = true;
+        var cambioL = gHashEv(d) !== d.gHash, cambioG = (ge.updated || '') !== (d.gUpd || '');
+        if (cambioL && cambioG) { if ((d.mt || 0) >= Date.parse(ge.updated || 0)) cambioG = false; else cambioL = false; }
+        if (cambioL) { var up = await gReq('PATCH', url + '/' + encodeURIComponent(d.gev), evAGoogle(d)); await putObj(ME, it.id, Object.assign({}, d, { gUpd: up.updated || '', gHash: gHashEv(d) }), ''); R.subG++; }
+        else if (cambioG) { var nd = Object.assign({}, d, evDeGoogle(ge)); nd.gUpd = ge.updated || ''; nd.gHash = gHashEv(nd); await putObj(ME, it.id, nd, ''); R.bajL++; }
+      } catch (e) { if (e.message === 'auth') throw e; R.err++; }
+    }
+    /* lo que está en Google y no en la agenda */
+    var ign = pref().gIgnorar || [];
+    for (var j = 0; j < evs.length; j++) {
+      var e = evs[j]; if (e._usado || ign.indexOf(e.id) >= 0) continue;
+      if (enPapelera().some(function (x) { return x.d.gev === e.id; })) continue;
+      var n = Object.assign({ k: 'evento', cal: c.id, gev: e.id, gcal: gcal, gUpd: e.updated || '' }, evDeGoogle(e)); n.gHash = gHashEv(n);
+      await putObj(ME, null, n, ''); R.bajL++;
+    }
+    return sinG.length;
+  }
+  /* --- contactos --- */
+  var G_PF = 'names,phoneNumbers,emailAddresses,addresses,organizations,birthdays,biographies,memberships,metadata';
+  var G_UPF = 'names,phoneNumbers,emailAddresses,addresses,organizations,birthdays,biographies,memberships';
+  var G_TIPO = { 'Móvil': 'mobile', 'Casa': 'home', 'Otro': 'other' };
+  function conAGoogle(d, gruposRN) {
+    var t = d.trabajo || {}, tipo = function (l, trab) { return trab ? 'work' : (G_TIPO[l] || l || 'other'); };
+    var p = { names: [{ givenName: d.nombre || '', familyName: d.apellidos || '' }],
+      phoneNumbers: (d.tels || []).map(function (x) { return { value: x.v, type: tipo(x.l) }; }).concat((t.tels || []).map(function (x) { return { value: x.v, type: 'work' }; })),
+      emailAddresses: (d.emails || []).map(function (x) { return { value: x.v, type: tipo(x.l) }; }).concat((t.emails || []).map(function (x) { return { value: x.v, type: 'work' }; })),
+      addresses: (d.dirs || []).map(function (x) { return { formattedValue: x.v, streetAddress: x.v, type: tipo(x.l) }; }).concat((t.dirs || []).map(function (x) { return { formattedValue: x.v, streetAddress: x.v, type: 'work' }; })),
+      organizations: t.empresa || t.cargo ? [{ name: t.empresa || '', title: t.cargo || '' }] : [],
+      birthdays: d.cumple ? [{ date: { day: +d.cumple.split('-')[0], month: +d.cumple.split('-')[1] } }] : [],
+      biographies: d.notas ? [{ value: d.notas, contentType: 'TEXT_PLAIN' }] : [],
+      memberships: [{ contactGroupMembership: { contactGroupResourceName: 'contactGroups/myContacts' } }].concat(gruposDe(d).filter(function (g) { return gruposRN[g]; }).map(function (g) { return { contactGroupMembership: { contactGroupResourceName: gruposRN[g] } }; })) };
+    return p; /* sin foto ni datos propios (cambio 27, duda 7) */
+  }
+  function conDeGoogle(pp, nombresG) {
+    var c = mapPersona(pp, nombresG);
+    c.grupos = (pp.memberships || []).map(function (m) { return m.contactGroupMembership && nombresG[m.contactGroupMembership.contactGroupResourceName]; }).filter(Boolean);
+    c.grupo = c.grupos[0] || ''; c.notas = ((pp.biographies || [])[0] || {}).value || '';
+    return c;
+  }
+  /* aplica lo que viene de Google; se conserva lo que solo vive en la agenda (foto, favorito, datos propios, rama…) */
+  function ponDeGoogle(local, g) {
+    var nd = Object.assign({}, local, { nombre: g.nombre, apellidos: g.apellidos, tels: g.tels, emails: g.emails, dirs: g.dirs, cumple: g.cumple || '', grupos: g.grupos, grupo: g.grupo, notas: g.notas, revisarNombre: false, google: true, gid: g.gid });
+    nd.trabajo = Object.assign({}, local.trabajo || {}, { empresa: g.trabajo.empresa || '', cargo: g.trabajo.cargo || '', tels: g.trabajo.tels, emails: g.trabajo.emails, dirs: g.trabajo.dirs });
+    delete nd.gsnap; return nd;
+  }
+  async function gSyncContactos(R) {
+    var p = pref(), nombresG = {}, gruposRN = {};
+    var gj = await gReq('GET', 'https://people.googleapis.com/v1/contactGroups?pageSize=1000');
+    (gj.contactGroups || []).forEach(function (g) { if (g.groupType === 'USER_CONTACT_GROUP') { var n = g.formattedName || g.name; nombresG[g.resourceName] = n; gruposRN[n] = g.resourceName; } });
+    /* grupos de la agenda que Google no tiene: se crean como etiquetas */
+    var mios = {}; privados('contacto').filter(function (k) { return gConOn(k.d); }).forEach(function (k) { gruposDe(k.d).forEach(function (g) { mios[g] = 1; }); });
+    var faltan = Object.keys(mios).filter(function (g) { return !gruposRN[g]; });
+    for (var f = 0; f < faltan.length; f++) { try { var ng = await gReq('POST', 'https://people.googleapis.com/v1/contactGroups', { contactGroup: { name: faltan[f] } }); gruposRN[faltan[f]] = ng.resourceName; nombresG[ng.resourceName] = faltan[f]; } catch (e) { if (e.message === 'auth') throw e; R.err++; } }
+    var gl = [], tok = '';
+    do { var j = await gReq('GET', 'https://people.googleapis.com/v1/people/me/connections?pageSize=1000&personFields=' + G_PF + (tok ? '&pageToken=' + encodeURIComponent(tok) : '')); gl = gl.concat(j.connections || []); tok = j.nextPageToken; } while (tok);
+    var porRN = {}; gl.forEach(function (x) { porRN[x.resourceName] = x; });
+    var ign = (p.gIgnorar || []).slice(), cambiosIgn = false;
+    var locales = privados('contacto');
+    for (var i = 0; i < locales.length; i++) {
+      var it = locales[i], d = it.d;
+      try {
+        if (!gConOn(d)) { /* excluido (G apagada o rama Trabajo): deja de sincronizarse; su copia de Google se ignora */
+          if (d.gid) { if (ign.indexOf(d.gid) < 0) { ign.push(d.gid); cambiosIgn = true; } var nx = Object.assign({}, d); delete nx.gid; delete nx.getag; delete nx.gHash; await putObj(ME, it.id, nx, ''); }
+          continue;
+        }
+        var gp = d.gid && porRN[d.gid];
+        if (!d.gid || (!gp && d.gid && !d.gHash)) {
+          /* primera vez: ¿ya está en Google con el mismo teléfono o correo? */
+          var cand = gl.filter(function (x) { if (x._usado || ign.indexOf(x.resourceName) >= 0) return false; var gc = conDeGoogle(x, nombresG); return telsDe(gc).some(function (t) { return telsDe(d).some(function (u) { return telKey(u.v) && telKey(u.v) === telKey(t.v); }); }) || mailsDe(gc).some(function (m) { return mailsDe(d).some(function (u) { return kMail(u.v) === kMail(m.v); }); }); })[0];
+          var base = d;
+          if (cand) { cand._usado = true; base = aplicarGoogle(d, conDeGoogle(cand, nombresG)); delete base.gsnap; base.grupos = Array.from(new Set(gruposDe(d).concat(conDeGoogle(cand, nombresG).grupos))); }
+          var res = cand ? await gReq('PATCH', 'https://people.googleapis.com/v1/' + cand.resourceName + ':updateContact?updatePersonFields=' + G_UPF + '&personFields=' + G_PF, Object.assign(conAGoogle(base, gruposRN), { etag: cand.etag }))
+            : await gReq('POST', 'https://people.googleapis.com/v1/people:createContact?personFields=' + G_PF, conAGoogle(base, gruposRN));
+          await putObj(ME, it.id, Object.assign({}, base, { gid: res.resourceName, getag: res.etag, gHash: gHashCon(base), google: true }), ''); R.conG++;
+          continue;
+        }
+        if (!gp) { /* borrado en Google */
+          var n0 = Object.assign({}, d); delete n0.gid; delete n0.getag; delete n0.gHash; await putObj(ME, it.id, n0, ''); await aPapelera([item(it.id)], 'borrado en Google'); R.borL++; continue;
+        }
+        gp._usado = true;
+        var cambioL = gHashCon(d) !== d.gHash, cambioG = gp.etag !== d.getag;
+        if (cambioL && cambioG) { var gt = Date.parse(((gp.metadata || {}).sources || [{}])[0].updateTime || 0); if ((d.mt || 0) >= gt) cambioG = false; else cambioL = false; }
+        if (cambioL) { var up = await gReq('PATCH', 'https://people.googleapis.com/v1/' + gp.resourceName + ':updateContact?updatePersonFields=' + G_UPF + '&personFields=' + G_PF, Object.assign(conAGoogle(d, gruposRN), { etag: gp.etag })); await putObj(ME, it.id, Object.assign({}, d, { getag: up.etag, gHash: gHashCon(d) }), ''); R.conG++; }
+        else if (cambioG) { var nd = ponDeGoogle(d, conDeGoogle(gp, nombresG)); nd.getag = gp.etag; nd.gHash = gHashCon(nd); await putObj(ME, it.id, nd, ''); R.conL++; }
+      } catch (e) { if (e.message === 'auth') throw e; R.err++; }
+    }
+    /* contactos nuevos en Google → a la agenda, rama Personal */
+    for (var k = 0; k < gl.length; k++) {
+      var x = gl[k]; if (x._usado || ign.indexOf(x.resourceName) >= 0) continue;
+      if (enPapelera().some(function (z) { return z.d.gid === x.resourceName; })) continue;
+      var gc = conDeGoogle(x, nombresG); if (!gc.nombre && !gc.apellidos) continue;
+      gc.rama = 'personal'; delete gc.gsnap; gc.getag = x.etag; gc.gHash = gHashCon(gc);
+      await putObj(ME, null, gc, ''); R.conL++;
+    }
+    /* borrados en la agenda → se borran en Google */
+    var bor = enPapelera().filter(function (it) { return it.d.k === 'contacto' && it.d.gid; });
+    for (var b = 0; b < bor.length; b++) {
+      try { await gReq('DELETE', 'https://people.googleapis.com/v1/' + bor[b].d.gid + ':deleteContact'); R.borG++; } catch (e) { if (e.message === 'auth') throw e; if (e.message !== 'nf') { R.err++; continue; } }
+      var nb = Object.assign({}, bor[b].d); delete nb.gid; delete nb.getag; delete nb.gHash; await putObj(ME, bor[b].id, nb, '');
+    }
+    if (cambiosIgn) await setPref({ gIgnorar: ign.slice(-3000) });
+  }
+  async function gSync(manual) {
+    if (!ME || !gClientId()) return null;
+    if (gOcupado) { gPend = true; return null; }
+    if (!gValido()) { if (manual) gLogin(false); else S.gReconectar = !!gTok(); return null; }
+    gOcupado = true; S.gSyncing = true;
+    var R = { calNew: 0, subG: 0, bajL: 0, borG: 0, borL: 0, conG: 0, conL: 0, err: 0 };
+    try {
+      await gSyncCalendarios(R);
+      if (pref().gContactos !== false) await gSyncContactos(R);
+      await setPref({ gLast: Date.now(), gRes: R });
+    } catch (e) {
+      if (e.message === 'auth') { S.gReconectar = true; toast('Google: hay que volver a conectar (Ajustes › Google)'); if (manual) { gOcupado = false; S.gSyncing = false; gLogin(false); return null; } }
+      else toast('Google: ' + e.message);
+      R = null;
+    }
+    gOcupado = false; S.gSyncing = false;
     commit(); render();
+    if (gPend) { gPend = false; gProgramar(3000); }
     return R;
   }
+  /* sincroniza poco después de cada cambio tuyo, y cada 30 minutos mientras la agenda está abierta */
+  function gProgramar(ms) { if (!ME || !gActivo() || !gValido()) return; clearTimeout(gTimer); gTimer = setTimeout(function () { gSync(false); }, ms || 8000); }
+  setInterval(function () { if (ME && gActivo() && gValido() && !document.hidden) gSync(false); }, 30 * 60000);
+  function gResumen(R) { if (!R) return ''; var l = []; if (R.subG) l.push(R.subG + ' citas subidas'); if (R.bajL) l.push(R.bajL + ' citas llegadas de Google'); if (R.conG) l.push(R.conG + ' contactos subidos'); if (R.conL) l.push(R.conL + ' contactos llegados de Google'); if (R.borG) l.push(R.borG + ' borrados en Google'); if (R.borL) l.push(R.borL + ' borrados (en la papelera)'); if (R.calNew) l.push(R.calNew + ' calendarios nuevos'); if (R.err) l.push(R.err + ' con error'); return l.length ? l.join(' · ') : 'Todo estaba al día'; }
   function googleHTML() {
     var cid = gClientId(), p = pref(), con = gValido(), t = gTok();
-    var h = '<h2>Google (calendarios y contactos)</h2><div class="card pad col"><p class="muted">Trae a tu agenda, solo para ti, los calendarios y contactos de tu cuenta de Google. Va en un sentido: lo que cambies en Google llega aquí; lo que cambies aquí no se escribe en Google.</p>';
+    var h = '<h2>Google (calendarios y contactos)</h2><div class="card pad col">';
     if (!window.MIAGENDA_GOOGLE_CLIENT_ID) h += '<label class="f">ID de cliente de Google<input id="gcid" value="' + esc(dev.gClientId || '') + '" placeholder="xxxx.apps.googleusercontent.com"><span class="hint">Lo obtienes en Google Cloud (ver guía). También se puede poner en config.js.</span></label>';
-    h += '<div class="btns">' + (con ? '<button class="btn pri" data-a="gSyncYa">Sincronizar ahora</button><button class="btn" data-a="gCargarCals">Elegir calendarios</button><button class="btn" data-a="gDesconectar">Desconectar</button>' : '<button class="btn pri" data-a="gConectar"' + (cid || !window.MIAGENDA_GOOGLE_CLIENT_ID ? '' : ' disabled') + '>' + (t ? 'Volver a conectar con Google' : 'Conectar con Google') + '</button>') + '</div>';
-    var gm = p.gmap || {}, n = Object.keys(gm).filter(function (k) { return gm[k] && gm[k] !== 'no'; }).length;
-    h += '<p class="muted">' + n + ' calendario' + (n === 1 ? '' : 's') + ' de Google sincronizado' + (n === 1 ? '' : 's') + (p.gLast ? ' · última vez: ' + new Date(p.gLast).toLocaleString('es-ES') : '') + '</p>';
-    h += '<label class="f inline"><input type="checkbox" id="gCon"' + (p.gContactos ? ' checked' : '') + '>Sincronizar también mis contactos de Google</label>';
-    h += '<label class="f">Rama para los contactos nuevos de Google<select id="gRama">' + RAMAS.map(function (o) { return '<option value="' + o[0] + '"' + ((p.gRama || 'personal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>';
+    h += '<p>' + (con ? '<b class="gok">● Conectado</b>' + (t && t.hint ? ' · ' + esc(t.hint) : '') : t ? '<b class="gko">● Hay que volver a conectar</b>' : '<b>○ Sin conectar</b>') + '</p>';
+    h += '<p class="muted">Sincronización automática en los dos sentidos' + (p.gLast ? ' · última: ' + new Date(p.gLast).toLocaleString('es-ES') : '') + '</p>';
+    h += '<div class="btns">' + (con ? '<button class="btn pri" data-a="gSyncYa"' + (S.gSyncing ? ' disabled' : '') + '>' + (S.gSyncing ? 'Sincronizando…' : 'Sincronizar ahora') + '</button><button class="btn" data-a="gDesconectar">Desconectar</button>' : '<button class="btn pri" data-a="gConectar"' + (cid || !window.MIAGENDA_GOOGLE_CLIENT_ID ? '' : ' disabled') + '>' + (t ? 'Volver a conectar con Google' : 'Conectar con Google') + '</button>') + '</div>';
+    h += '<div class="card pad"><b>Qué se sincroniza</b><ul class="muted gul"><li>Los calendarios con la <b>G</b> encendida (en Gestionar calendarios), con el calendario de Google del mismo nombre</li><li>Los contactos de la rama Personal con la <b>G</b> encendida (en su ficha)</li><li>Sin fotos ni datos propios</li><li>Al abrir la agenda, cada 30 minutos y después de cada cambio</li><li>Si algo cambia en los dos sitios a la vez, gana el cambio más reciente</li></ul></div>';
+    h += '<label class="f inline"><input type="checkbox" id="gCon"' + (p.gContactos !== false ? ' checked' : '') + '>Sincronizar también mis contactos</label>';
+    if (p.gRes) h += '<div class="card pad"><b>Último resumen</b><p class="muted">' + esc(gResumen(p.gRes)) + '</p></div>';
+    h += '<p class="note">Tus citas y contactos sincronizados se guardan en Google sin cifrar. Lo que tenga la G apagada nunca sale de tu agenda.</p></div>';
     return h;
   }
 
@@ -2900,7 +3089,7 @@
     },
     gConectar: function () { var i = $('#gcid'); if (i) { dev.gClientId = i.value.trim(); saveDev(); } gLogin(false); },
     gDesconectar: function () { localStorage.removeItem('miagenda.gtok.' + ME.id); render(); toast('Google desconectado en este dispositivo'); },
-    gSyncYa: async function () { toast('Sincronizando con Google…'); var R = await gSync(true); if (R) await dialogo('<h3>Google sincronizado</h3><ul><li>' + (R.imp) + ' eventos nuevos, ' + R.ev + ' actualizados, ' + R.evDel + ' quitados</li><li>' + R.conNew + ' contactos nuevos, ' + R.con + ' actualizados, ' + R.conDel + ' quitados</li>' + (R.dup ? '<li>' + R.dup + ' duplicados no importados</li>' : '') + '</ul><div class="btns"><button class="btn pri" value="ok">Aceptar</button></div>'); },
+    gSyncYa: async function () { toast('Sincronizando con Google…'); render(); var R = await gSync(true); if (R) { toast('Google: ' + gResumen(R)); return; } if (0) await dialogo('<h3>Google sincronizado</h3><ul><li>' + (R.imp) + ' eventos nuevos, ' + R.ev + ' actualizados, ' + R.evDel + ' quitados</li><li>' + R.conNew + ' contactos nuevos, ' + R.con + ' actualizados, ' + R.conDel + ' quitados</li>' + (R.dup ? '<li>' + R.dup + ' duplicados no importados</li>' : '') + '</ul><div class="btns"><button class="btn pri" value="ok">Aceptar</button></div>'); },
     gCargarCals: async function () {
       var lista;
       try { lista = await gCalendarios(); } catch (e) { if (e.message === 'auth') return gLogin(false); return alert('Google: ' + e.message); }
@@ -3055,6 +3244,8 @@
     cYoEditar: function () { var it = yoItem(); S.cForm = cFormEstado(it ? it.id : null, true); S.cB = 'form'; if (S.view === 'inicio') { location.hash = 'contactos'; return; } render(); },
     cYoLock: async function (d) { var it = yoItem(); if (!it) return; var c = Object.assign({}, it.d.comp || {}); if (c[d.k]) delete c[d.k]; else c[d.k] = true; await putObj(ME, it.id, Object.assign({}, it.d, { comp: c }), ''); commit(); render(); },
     cYoCompartir: function () { return yoCompartir(); },
+    calG: async function (d) { var c = item(d.id); if (!c) return; await putObj(ME, c.id, Object.assign({}, c.d, { g: !gCalOn(c) }), ''); commit(); render(); toast(gCalOn(item(d.id)) ? c.d.nombre + ': se sincroniza con Google' : c.d.nombre + ': no sube a Google'); },
+    cG: async function (d) { var it = item(d.id); if (!it) return; var on = gConOn(it.d); await putObj(ME, it.id, Object.assign({}, it.d, { gOff: on }), ''); commit(); render(); toast(on ? 'Este contacto ya no sube a Google' : 'Este contacto se sincroniza con Google'); },
     cCompartir: function (d) { var it = item(d.id); if (!it) return; var cs = contactoCampos(it.d, it.d.foto); return compartirVcf(it.d, cs, nombreC(it.d), false); },
     cJuntar: function () {
       if (!S.jun) { S.jun = { sel: [] }; render(); toast('Pulsa los contactos que quieres juntar y después otra vez «Juntar contactos»'); return; }
